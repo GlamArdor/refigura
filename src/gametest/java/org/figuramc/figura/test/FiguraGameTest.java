@@ -45,6 +45,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
 			});
 			ctx.waitTicks(40);
+			if ("backend".equals(System.getProperty("figuratest.only"))) {
+				BackendTest.run(ctx, log);
+				log.finish();
+				return;
+			}
 			double baseFps = fps(ctx, 3000);
 			log.info(String.format(Locale.ROOT, "fps without avatars: %.0f", baseFps));
 
@@ -133,6 +138,8 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			ctx.takeScreenshot("figura-self");
 			ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 			ctx.waitTicks(10);
+
+			BackendTest.run(ctx, log);
 		}
 		log.finish();
 	}

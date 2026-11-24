@@ -29,8 +29,13 @@ public class AuthHandler {
                 String username = user.getName();
                 String serverID = getServerID(username);
                 FiguraMod.debug("Joining \"{}\" on server \"{}\"", username, serverID);
-                minecraft.services().sessionService().joinServer(user.getProfileId(), user.getAccessToken(), serverID);
-                NetworkStuff.authSuccess(getToken(serverID));
+                // licensed accounts also prove themselves through Mojang; pirated ones only have the key
+                try {
+                    minecraft.services().sessionService().joinServer(user.getProfileId(), user.getAccessToken(), serverID);
+                } catch (Exception e) {
+                    FiguraMod.debug("Mojang join skipped: {}", e.getMessage());
+                }
+                NetworkStuff.authSuccess(getToken(serverID, username));
             // cringe exceptions
             } catch (AuthenticationUnavailableException e) {
                 NetworkStuff.authFail(Component.translatable("disconnect.loginFailedInfo.serversUnavailable").getString());
@@ -59,7 +64,9 @@ public class AuthHandler {
         return request(HttpRequest.newBuilder(HttpAPI.getUri("/auth/id?username=" + username)).build());
     }
 
-    private static String getToken(String serverID) throws Exception {
-        return request(HttpRequest.newBuilder(HttpAPI.getUri("/auth/verify?id=" + serverID)).build());
+    private static String getToken(String serverID, String username) throws Exception {
+        String key = java.net.URLEncoder.encode(Identity.publicKey(), StandardCharsets.UTF_8);
+        String sig = java.net.URLEncoder.encode(Identity.sign(serverID, username), StandardCharsets.UTF_8);
+        return request(HttpRequest.newBuilder(HttpAPI.getUri("/auth/verify?id=" + serverID + "&username=" + username + "&key=" + key + "&sig=" + sig)).build());
     }
 }

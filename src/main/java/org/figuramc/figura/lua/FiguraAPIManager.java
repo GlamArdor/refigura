@@ -167,6 +167,10 @@ public class FiguraAPIManager {
         add(FiguraFuture.class);
 
         add(RaycastAPI.class);
+
+        // built-in add-ons
+        add(org.figuramc.figura.lua.api.extrabone.ExtraBoneAPI.class);
+        add(org.figuramc.figura.compat.svc.FiguraSVCAPI.class);
     }};
 
     public static final Map<String, Function<FiguraLuaRuntime, Object>> API_GETTERS = new LinkedHashMap<>() {{
@@ -194,6 +198,8 @@ public class FiguraAPIManager {
         put("resources", r -> new ResourcesAPI(r.owner));
         put("net", r -> new NetworkingAPI(r.owner));
         put("raycast", r -> new RaycastAPI(r.owner));
+        put("ExtraBone", r -> org.figuramc.figura.lua.api.extrabone.ExtraBoneAPI.INSTANCE);
+        put("svc", r -> new org.figuramc.figura.compat.svc.FiguraSVCAPI());
     }};
 
     private static final Set<FiguraAPI> ENTRYPOINTS = new HashSet<>();

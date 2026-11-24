@@ -2,23 +2,33 @@
   "schemaVersion": 1,
   "id": "figura",
   "version": "${version}",
-
-  "name": "Figura",
-  "description": "Extensive customization of the Player model",
+  "name": "Figura (ContikRP fork)",
+  "description": "Figura for Minecraft 26.3: avatars of the official 0.1.6 with the ExtraBone, Figura v5 and FiguraSVC add-ons built in, a submit-based renderer and fixes for lag and crashes.",
   "authors": [
-    "skyrina", "lumelia", "UnlikePaladin", "omoflop"
+    "skyrina",
+    "lumelia",
+    "UnlikePaladin",
+    "omoflop"
   ],
   "contributors": [
-    "TooManyLimits", "Lexize", "KitCat962", "Manuel-3", "superpowers04", "auriafoxgirl", "applejuiceyy"
+    "TooManyLimits",
+    "Lexize",
+    "KitCat962",
+    "Manuel-3",
+    "superpowers04",
+    "auriafoxgirl",
+    "applejuiceyy",
+    "Glam_Ardor (26.3 fork)",
+    "AsamiKafune (ExtraBone)",
+    "PenguinEncounter (v5 add-on)",
+    "KnownSH (FiguraSVC)"
   ],
   "contact": {
     "homepage": "https://github.com/FiguraMC/Figura",
-    "issues": "https://github.com/FiguraMC/Figura/issues"
+    "sources": "https://github.com/FiguraMC/Figura"
   },
-
   "license": "Polyform-Noncommercial-1.0.0",
   "icon": "assets/figura/icon.png",
-
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -26,6 +36,9 @@
     ],
     "modmenu": [
       "org.figuramc.figura.config.fabric.ModMenuConfig"
+    ],
+    "voicechat": [
+      "org.figuramc.figura.compat.svc.SVCPlugin"
     ]
   },
   "mixins": [
@@ -34,17 +47,15 @@
   ],
   "depends": {
     "java": ">=${java_version}",
-    "minecraft":  "<=${minecraft_version} >1.21.1",
-    "fabricloader": ">=0.15"
+    "minecraft": "~${minecraft_version}",
+    "fabricloader": ">=0.20",
+    "fabric-api": "*"
   },
   "conflicts": {
     "immersive_portals": "*",
-    "canvas": "*",
-    "immediatelyfast":  "*"
+    "canvas": "*"
   },
-  "breaks": {
-    "figurav5addon": "*"
-  },
+  "breaks": {},
   "custom": {
     "assets_version": "${assets_version}",
     "modmenu": {
@@ -52,9 +63,18 @@
         "Discord": "https://discord.figuramc.org/",
         "Ko-fi": "https://ko-fi.com/skyrina",
         "Open Collective": "https://opencollective.com/figura",
-        "Modrinth":  "https://modrinth.com/mod/figura/",
-        "GitHub":  "https://github.com/FiguraMC/Figura"
+        "Modrinth": "https://modrinth.com/mod/figura/",
+        "GitHub": "https://github.com/FiguraMC/Figura"
       }
     }
+  },
+  "provides": [
+    "figuraextrabone",
+    "figurasvc",
+    "figurav5addon"
+  ],
+  "recommends": {
+    "voicechat": "*",
+    "player_animation_library": "*"
   }
 }

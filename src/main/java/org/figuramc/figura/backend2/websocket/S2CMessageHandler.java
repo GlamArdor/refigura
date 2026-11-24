@@ -25,9 +25,16 @@ public class S2CMessageHandler {
         CHAT = 4,
         NOTICE = 5;
 
+    // messages arrive on the websocket thread; avatars, textures and Lua belong to the game thread
     public static void handle(ByteBuffer bytes) {
         if (!bytes.hasRemaining())
             return;
+        ByteBuffer copy = ByteBuffer.allocate(bytes.remaining());
+        copy.put(bytes).flip();
+        net.minecraft.client.Minecraft.getInstance().execute(() -> handleOnGameThread(copy));
+    }
+
+    private static void handleOnGameThread(ByteBuffer bytes) {
 
         byte b = bytes.get();
         if (NetworkStuff.debug)

@@ -25,11 +25,11 @@ public class HttpAPI {
 
 
     protected static URI getUri(String url) {
-        return URI.create(getBackendAddress() + "/" + url);
+        return URI.create(getBackendAddress() + "/" + (url.startsWith("/") ? url.substring(1) : url));
     }
 
     protected static String getBackendAddress() {
-        return "https://" + getBackendAddressWithPort() + "/api";
+        return BackendAddress.http();
     }
 
     private static String getBackendAddressWithPort() {
@@ -99,7 +99,9 @@ public class HttpAPI {
     }
 
     public HttpRequest getUser(UUID id) {
-        return header(id.toString()).build();
+        // the server knows players by name: their UUID differs between offline-mode servers and the launcher
+        String name = org.figuramc.figura.utils.EntityUtils.getNameForUUID(id);
+        return header(id.toString() + (name == null ? "" : "?name=" + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8))).build();
     }
 
     public HttpRequest getLimits() {

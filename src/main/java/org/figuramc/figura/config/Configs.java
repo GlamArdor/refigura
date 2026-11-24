@@ -277,7 +277,15 @@ public class Configs {
         }
     };
     public static final ConfigType.IPConfig
-            SERVER_IP = new ConfigType.IPConfig("server_ip", DEV, "figura.moonlight-devs.org") {
+            SERVER_IP = new ConfigType.IPConfig("server_ip", DEV, FiguraMod.DEFAULT_BACKEND) {
+        @Override
+        public void onChange() {
+            super.onChange();
+            NetworkStuff.reAuth();
+        }
+    };
+    public static final ConfigType.BoolConfig
+            SERVER_TLS = new ConfigType.BoolConfig("server_tls", DEV, FiguraMod.DEFAULT_BACKEND_TLS) {
         @Override
         public void onChange() {
             super.onChange();

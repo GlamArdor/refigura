@@ -31,7 +31,7 @@ public class KeyStoreHelper {
         FiguraMod.LOGGER.info("Initializing custom websocket");
         try {
             WebSocketFactory wsFactory = new WebSocketFactory();
-            String serverName = ServerAddress.parseString(Configs.SERVER_IP.value).getHost();
+            String serverName = org.figuramc.figura.backend2.BackendAddress.host();
             wsFactory.setServerName(serverName);
             WebSocket socket = wsFactory.createSocket(FiguraWebSocketAdapter.getBackendAddress());
             socket.addListener(new FiguraWebSocketAdapter(token));

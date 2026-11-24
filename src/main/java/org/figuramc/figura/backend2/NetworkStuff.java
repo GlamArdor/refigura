@@ -160,7 +160,8 @@ public class NetworkStuff {
     }
 
     private static boolean checkUUID(UUID id) {
-        if (id.version() != 4) {
+        // version 3 = offline-mode players, welcome on this server; only nil and odd versions are skipped
+        if (id.version() != 4 && id.version() != 3) {
             FiguraMod.debug("Voiding request for non v4 UUID \"" + id + "\" (v" + id.version() + ")");
             return true;
         }

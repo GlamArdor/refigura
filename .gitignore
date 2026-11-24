@@ -4,3 +4,7 @@ run/
 ref/
 *.log
 .idea/
+server/build/
+server/.gradle/
+tools/javap-cache.json
+tools/*.pickle

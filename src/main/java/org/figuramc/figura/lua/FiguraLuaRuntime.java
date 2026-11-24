@@ -385,12 +385,19 @@ public class FiguraLuaRuntime {
         return value;
     };
 
+    /**
+     * Held while this avatar's Lua runs. LuaJ is not thread safe, and the voice chat thread runs the
+     * HOST_MICROPHONE event; everything else runs on the main thread and only ever waits on that.
+     */
+    public final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+
     public boolean init(ListTag autoScripts) {
         if (scripts.isEmpty())
             return false;
 
         owner.luaRuntime = this;
 
+        lock.lock();
         try {
             if (autoScripts == null) {
                 for (String name : scripts.keySet())
@@ -402,6 +409,8 @@ public class FiguraLuaRuntime {
         } catch (Exception | StackOverflowError e) {
             error(e);
             return false;
+        } finally {
+            lock.unlock();
         }
 
         return true;
@@ -456,6 +465,15 @@ public class FiguraLuaRuntime {
     }
 
     public Varargs run(Object toRun, Avatar.Instructions limit, Object... args) {
+        lock.lock();
+        try {
+            return runLocked(toRun, limit, args);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Varargs runLocked(Object toRun, Avatar.Instructions limit, Object... args) {
         // parse args
         LuaValue[] values = new LuaValue[args.length];
         for (int i = 0; i < values.length; i++)

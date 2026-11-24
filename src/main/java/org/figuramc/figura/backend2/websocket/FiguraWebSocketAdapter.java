@@ -55,7 +55,7 @@ public class FiguraWebSocketAdapter extends WebSocketAdapter {
     }
 
     public static String getBackendAddress() {
-        return "wss://" + getBackendAddressWithPort() + "/ws";
+        return org.figuramc.figura.backend2.BackendAddress.ws();
     }
 
     private static String getBackendAddressWithPort() {
@@ -101,10 +101,11 @@ public class FiguraWebSocketAdapter extends WebSocketAdapter {
     @Override
     public void onDisconnected(WebSocket websocket, WebSocketFrame serverCloseFrame, WebSocketFrame clientCloseFrame, boolean remote) throws Exception {
         super.onDisconnected(websocket, serverCloseFrame, clientCloseFrame, remote);
-        String reason = serverCloseFrame.getCloseReason();
+        // a dropped connection has no close frame at all
+        String reason = serverCloseFrame == null ? null : serverCloseFrame.getCloseReason();
         if (reason == null)
             reason = "Unknown!";
-        int code = serverCloseFrame.getCloseCode();
+        int code = serverCloseFrame == null ? 1006 : serverCloseFrame.getCloseCode();
         reason = reason.trim().isEmpty() ? ERROR_CODES.getOrDefault(code, "Unknown") : reason;
         FiguraMod.LOGGER.info("Closed connection: " + reason + ", Code: " + code + ", Remote: " + remote);
 

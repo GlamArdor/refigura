@@ -93,6 +93,17 @@ public class EventsAPI {
     @LuaFieldDoc("events.damage")
     public final LuaEvent DAMAGE = new LuaEvent();
 
+    // Simple Voice Chat, built in from the FiguraSVC add-on (see compat.svc.SVCPlugin)
+    @LuaWhitelist
+    @LuaFieldDoc("events.host_microphone")
+    public final LuaEvent HOST_MICROPHONE = new LuaEvent();
+    @LuaWhitelist
+    @LuaFieldDoc("events.microphone")
+    public final LuaEvent MICROPHONE = new LuaEvent();
+    @LuaWhitelist
+    @LuaFieldDoc("svc.microphone")
+    public final LuaEvent LEGACY_MICROPHONE = new LuaEvent();
+
     private final Map<String, LuaEvent> events = new HashMap<>();
     
     public EventsAPI() {
@@ -119,6 +130,9 @@ public class EventsAPI {
         events.put("RESOURCE_RELOAD", RESOURCE_RELOAD);
         events.put("TOTEM", TOTEM);
         events.put("DAMAGE", DAMAGE);
+        events.put("HOST_MICROPHONE", HOST_MICROPHONE);
+        events.put("MICROPHONE", MICROPHONE);
+        events.put("SVC.MICROPHONE", LEGACY_MICROPHONE);
 
         for (FiguraEvent entrypoint : ENTRYPOINTS) {
             String ID = entrypoint.getID().toUpperCase(Locale.US);
