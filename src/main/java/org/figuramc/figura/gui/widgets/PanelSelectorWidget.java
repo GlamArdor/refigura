@@ -96,8 +96,12 @@ public class PanelSelectorWidget extends AbstractContainerElement {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
-        UIHelper.blitSliced(gui, getX(), getY(), selected.getX() - getX(), getHeight() - 4, BACKGROUND);
-        UIHelper.blitSliced(gui, selected.getX() + selected.getWidth(), getY(), getWidth() - selected.getX() - selected.getWidth(), getHeight() - 4, BACKGROUND);
+        if (selected == null) { // a screen without its own tab (the unfinished browser)
+            UIHelper.blitSliced(gui, getX(), getY(), getWidth(), getHeight() - 4, BACKGROUND);
+        } else {
+            UIHelper.blitSliced(gui, getX(), getY(), selected.getX() - getX(), getHeight() - 4, BACKGROUND);
+            UIHelper.blitSliced(gui, selected.getX() + selected.getWidth(), getY(), getWidth() - selected.getX() - selected.getWidth(), getHeight() - 4, BACKGROUND);
+        }
         super.extractRenderState(gui, mouseX, mouseY, delta);
     }
 

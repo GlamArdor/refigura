@@ -103,7 +103,7 @@ public class ConfigScreen extends AbstractPanelScreen {
 
     @Override
     public boolean keyPressed(KeyEvent keyEvent) {
-        int keyCode = keyEvent.key();
+        int keyCode = org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key()); // GLFW numbers below
         return list.updateKey(keyCode == 256 ? InputConstants.UNKNOWN : InputConstants.getKey(keyEvent)) || super.keyPressed(keyEvent);
     }
 

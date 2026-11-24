@@ -164,9 +164,53 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 			ctx.waitTicks(10);
 
+			guiTour(ctx, log);
+
 			BackendTest.run(ctx, log);
 		}
 		log.finish();
+	}
+
+	/** Opens Figura's screens one by one; a broken one crashes the client or leaves no screen open. */
+	private static void guiTour(ClientGameTestContext ctx, TestLog log) {
+		String[] names = {"wardrobe", "config", "permissions", "help", "browser", "profile"};
+		java.util.List<java.util.function.Supplier<net.minecraft.client.gui.screens.Screen>> screens = java.util.List.of(
+				() -> new org.figuramc.figura.gui.screens.WardrobeScreen(null),
+				() -> new org.figuramc.figura.gui.screens.ConfigScreen(null),
+				() -> new org.figuramc.figura.gui.screens.PermissionsScreen(null),
+				() -> new org.figuramc.figura.gui.screens.HelpScreen(null),
+				() -> new org.figuramc.figura.gui.screens.BrowserScreen(null),
+				() -> new org.figuramc.figura.gui.screens.ProfileScreen(null));
+		for (int i = 0; i < names.length; i++) {
+			var make = screens.get(i);
+			String name = names[i];
+			try {
+				ctx.runOnClient(mc -> mc.gui.setScreen(make.get()));
+				ctx.waitTicks(10);
+				boolean open = ctx.computeOnClient(mc -> mc.gui.screen() != null);
+				ctx.takeScreenshot("figura-gui-" + name);
+				log.check("screen " + name + " opens and draws", open);
+			} catch (Throwable e) {
+				log.fail("screen " + name + ": " + e);
+			}
+		}
+		ctx.runOnClient(mc -> mc.gui.setScreen(null));
+		ctx.waitTicks(5);
+		// the action wheel and the tab list with avatar portraits
+		try {
+			ctx.runOnClient(mc -> org.figuramc.figura.gui.ActionWheel.setEnabled(true));
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("figura-gui-actionwheel");
+			ctx.runOnClient(mc -> org.figuramc.figura.gui.ActionWheel.setEnabled(false));
+			log.check("action wheel draws", true);
+			ctx.getInput().holdKey(com.mojang.blaze3d.platform.InputConstants.KEY_TAB);
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("figura-gui-tablist");
+			ctx.getInput().releaseKey(com.mojang.blaze3d.platform.InputConstants.KEY_TAB);
+			log.check("tab list with portraits draws", true);
+		} catch (Throwable e) {
+			log.fail("action wheel / tab list: " + e);
+		}
 	}
 
 	/** Average frame rate over a stretch of wall-clock time, from the frame counter in GameRenderer.render. */

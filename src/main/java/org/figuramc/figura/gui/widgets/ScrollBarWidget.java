@@ -122,7 +122,7 @@ public class ScrollBarWidget extends AbstractWidget implements FiguraWidget {
     public boolean keyPressed(KeyEvent keyEvent) {
         if (!this.isActive()) return false;
 
-        int keyCode = keyEvent.key();
+        int keyCode = org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key()); // GLFW numbers below
         if (keyCode > 261 && keyCode < 266) {
             scroll((keyCode % 2 == 0 ? 1 : -1) * (vertical ? getHeight() : getWidth()) * 0.05d * scrollRatio);
             return true;

@@ -227,7 +227,7 @@ public class PermissionsScreen extends AbstractPanelScreen {
     @Override
     public boolean keyPressed(KeyEvent keyEvent) {
         // yeet ESC key press for collapsing the card list
-        if (keyEvent.key() == 256 && expandButton.isToggled()) {
+        if (org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key()) == 256 && expandButton.isToggled()) {
             expandButton.onPress(keyEvent);
             return true;
         }

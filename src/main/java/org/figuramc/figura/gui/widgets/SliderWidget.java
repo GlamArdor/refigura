@@ -46,7 +46,7 @@ public class SliderWidget extends ScrollBarWidget {
     public boolean keyPressed(KeyEvent keyEvent) {
         if (!this.isActive()) return false;
 
-        int keyCode = keyEvent.key();
+        int keyCode = org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key()); // GLFW numbers below
         if (keyCode > 261 && keyCode < 266) {
             scroll(stepSize * (keyCode % 2 == 0 ? 1 : -1) * Math.max(keyEvent.modifiers() * 10, 1) * (getWidth() - headWidth + 2d));
             return true;

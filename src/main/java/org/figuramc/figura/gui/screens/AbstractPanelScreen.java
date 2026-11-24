@@ -225,10 +225,10 @@ public abstract class AbstractPanelScreen extends Screen {
             return true;
         }
 
-        if (children().contains(panels) && panels.cycleTab(keyEvent.key()))
+        if (children().contains(panels) && panels.cycleTab(org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key())))
             return true;
 
-        if (keyEvent.key() == 256 && contextMenu != null && contextMenu.isVisible()) {
+        if (org.figuramc.figura.utils.GlfwCompat.key(keyEvent.key()) == 256 && contextMenu != null && contextMenu.isVisible()) {
             contextMenu.setVisible(false);
             return true;
         }
