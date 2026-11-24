@@ -100,6 +100,8 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
 	jvmArgs "-Xmx6G"
+	// -Pfiguratest.vulkan: the same test on the Vulkan renderer
+	if (findProperty("figuratest.vulkan")) args "--graphicsBackend", "vulkan"
 	if (findProperty("figuratest.jfr")) {
 		jvmArgs "-XX:StartFlightRecording=filename=figura.jfr,settings=profile,dumponexit=true"
 	}
