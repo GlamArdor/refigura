@@ -104,7 +104,9 @@ public class Avatar {
     public final UUID owner;
     public final EntityType<?> entityType;
     public CompoundTag nbt;
-    public boolean loaded = true;
+    public volatile boolean loaded = true;
+    // set once the avatar was thrown away; a build still running in the background then cleans up after itself
+    private volatile boolean cleaned;
     public final boolean isHost;
 
     //metadata
@@ -183,26 +185,28 @@ public class Avatar {
         this(AvatarManager.ENTITY_CACHE.computeIfAbsent((int)(entity instanceof AvatarRenderState playerRenderState ? playerRenderState.id : ((FiguraEntityRenderStateExtension)entity).figura$getEntityId()), (id2) -> WorldAPI.getCurrentWorld().getEntity(id2)));
     }
 
+    /**
+     * Avatars are built one at a time on this thread. Figura used to chain the builds and then wait for the
+     * whole chain on the calling thread, which froze the game whenever several players appeared at once.
+     */
+    private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "Figura avatar loader");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.NORM_PRIORITY - 1);
+        return thread;
+    });
+
     public void load(CompoundTag nbt) {
-        Runnable toRun = () -> {
-            this.nbt = nbt;
-            loaded = false;
-        };
-
-        if (tasks == null || tasks.isDone()) {
-            tasks = CompletableFuture.runAsync(toRun);
-        } else {
-            tasks.thenRun(toRun);
-        }
-
-        tasks.join();
-
+        this.nbt = nbt;
         if (nbt == null) {
             loaded = true;
             return;
         }
+        loaded = false;
 
-        tasks.thenRun(() -> {
+        LOADER.execute(() -> {
+            if (cleaned)
+                return;
             try {
                 // metadata
                 CompoundTag metadata = nbt.getCompoundOrEmpty("metadata");
@@ -248,6 +252,8 @@ public class Avatar {
             }
 
             loaded = true;
+            if (cleaned) // thrown away while building: release what the build made, on the game thread
+                net.minecraft.client.Minecraft.getInstance().execute(this::clean);
         });
     }
 
@@ -346,7 +352,14 @@ public class Avatar {
     }
 
     @Nullable
+    // what a hidden avatar can go without; each still runs once, so scripts that set up in their first tick work
+    private static final Set<String> REPEATING_EVENTS = Set.of("TICK", "WORLD_TICK", "RENDER", "POST_RENDER", "WORLD_RENDER", "POST_WORLD_RENDER");
+    private final Set<String> repeatingRan = new HashSet<>();
+
     public Varargs run(Object toRun, Instructions limit, Object... args) {
+        if (toRun instanceof String event && REPEATING_EVENTS.contains(event) && !repeatingRan.add(event) && CrowdControl.isHidden(this))
+            return null;
+
         // stuff that was not run yet
         flushQueuedEvents();
 
@@ -556,6 +569,17 @@ public class Avatar {
         );
 
         render();
+    }
+
+    /** Whether a world pass would draw anything; most avatars have no world-parented parts at all. */
+    public boolean hasWorldParts() {
+        return renderer != null && loaded && renderer.hasSeparateParts(ParentType.World);
+    }
+
+    /** What worldRender does to pivots before an entity's own pass, for when the world pass is skipped. */
+    public void resetPivots() {
+        if (renderer != null)
+            renderer.pivotCustomizations.values().clear();
     }
 
     public synchronized void worldRender(Entity entity, double camX, double camY, double camZ, PoseStack stack, FiguraBufferSource bufferSource, int lightFallback, float tickDelta, EntityRenderMode mode) {
@@ -1001,6 +1025,7 @@ public class Avatar {
      * also closes and stops this avatar sounds
      */
     public void clean() {
+        cleaned = true;
         if (renderer != null)
             renderer.invalidate();
 

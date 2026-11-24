@@ -94,6 +94,7 @@ public class FiguraMod {
 
 
     public static void tick() {
+        org.figuramc.figura.avatar.CrowdControl.onTick(Minecraft.getInstance());
         pushProfiler("network");
         NetworkStuff.tick();
         popPushProfiler("files");

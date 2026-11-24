@@ -48,6 +48,7 @@ public class Configs {
 
 
     public static final ConfigType.Category
+            PERFORMANCE = new ConfigType.Category("performance"),
             NAMEPLATE = new ConfigType.Category("nameplate"),
             SCRIPT = new ConfigType.Category("script"),
             RENDERING = new ConfigType.Category("rendering"),
@@ -62,6 +63,20 @@ public class Configs {
                 this.name = this.name.copy().withStyle(ChatFormatting.RED);
                 this.tooltip = this.tooltip.copy().withStyle(ChatFormatting.RED);
             }};
+
+
+    // -- performance (crowd control, see avatar.CrowdControl) -- //
+
+
+    public static final ConfigType.BoolConfig
+            CROWD_CONTROL = new ConfigType.BoolConfig("crowd_control", PERFORMANCE, true),
+            CROWD_SKIP_BEHIND = new ConfigType.BoolConfig("crowd_skip_behind", PERFORMANCE, true),
+            CROWD_ADAPTIVE = new ConfigType.BoolConfig("crowd_adaptive", PERFORMANCE, false),
+            SKIP_SHADOW_PASS = new ConfigType.BoolConfig("skip_shadow_pass", PERFORMANCE, true);
+    public static final ConfigType.PositiveIntConfig
+            CROWD_DISTANCE = new ConfigType.PositiveIntConfig("crowd_distance", PERFORMANCE, 64),
+            CROWD_MAX_AVATARS = new ConfigType.PositiveIntConfig("crowd_max_avatars", PERFORMANCE, 32),
+            CROWD_TARGET_FPS = new ConfigType.PositiveIntConfig("crowd_target_fps", PERFORMANCE, 60);
 
 
     // -- nameplate -- // 

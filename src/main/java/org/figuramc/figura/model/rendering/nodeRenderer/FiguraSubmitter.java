@@ -17,6 +17,8 @@ import java.util.List;
  */
 public final class FiguraSubmitter {
     private static final List<RecordingBufferSource> POOL = new ArrayList<>();
+    /** Nanoseconds each avatar spent being drawn, summed until read (overlay, tests). */
+    public static final java.util.Map<java.util.UUID, long[]> COST = new java.util.concurrent.ConcurrentHashMap<>();
     private static int depth;
 
     private FiguraSubmitter() {
@@ -32,6 +34,7 @@ public final class FiguraSubmitter {
         RecordingBufferSource recorder = POOL.get(depth++);
         recorder.reset();
         recorder.withCollector(collector);
+        long start = System.nanoTime();
         try {
             renderer.apply(avatar, state, recorder);
             recorder.submitTo(collector);
@@ -40,6 +43,8 @@ public final class FiguraSubmitter {
         } finally {
             recorder.reset();
             depth--;
+            if (avatar.owner != null)
+                COST.computeIfAbsent(avatar.owner, k -> new long[2])[0] += System.nanoTime() - start;
         }
     }
 }

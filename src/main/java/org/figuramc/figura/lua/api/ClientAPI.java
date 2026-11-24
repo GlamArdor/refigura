@@ -388,6 +388,11 @@ public class ClientAPI {
         return HAS_IRIS || OPTIFINE_LOADED.get();
     }
 
+    /** True while Iris draws its shadow map: avatars there would run all their scripts a second time per frame. */
+    public static boolean isShadowPass() {
+        return HAS_IRIS && org.figuramc.figura.compat.IrisCompat.isShadowPass();
+    }
+
     @LuaWhitelist
     @LuaMethodDoc("client.has_shader_pack")
     public static boolean hasShaderPack() {

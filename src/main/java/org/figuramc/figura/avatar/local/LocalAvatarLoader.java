@@ -169,7 +169,7 @@ public class LocalAvatarLoader {
                 }
 
                 // load
-                target.loadAvatar(nbt);
+                net.minecraft.client.Minecraft.getInstance().execute(() -> target.loadAvatar(nbt));
             } catch (Throwable e) {
                 loadError = e.getMessage();
                 FiguraMod.LOGGER.error("Failed to load avatar from " + finalPath, e);

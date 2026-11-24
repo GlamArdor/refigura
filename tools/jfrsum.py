@@ -19,3 +19,6 @@ print("--- self top 30")
 for k,v in selfc.most_common(30): print(f"{v*100/n:5.1f}% {k}")
 print("--- inclusive figura top 45")
 for k,v in [x for x in incl.most_common(4000) if "figura" in x[0]][:45]: print(f"{v*100/n:5.1f}% {k}")
+print("--- selected inclusive")
+for k in ["org.figuramc.figura.lua.FiguraLuaRuntime.run","org.luaj.vm2.LuaClosure.execute","org.figuramc.figura.lua.FiguraLuaRuntime.setInstructionLimit","org.figuramc.figura.lua.LuaTypeManager.javaToLua","org.figuramc.figura.avatar.Avatar.flushQueuedEvents","org.figuramc.figura.lua.LuaTypeManager$3.invoke","java.lang.reflect.Method.invoke","org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pushToBuffer","org.figuramc.figura.model.rendering.ImmediateFiguraRenderer$VertexBuffer.consume","org.figuramc.figura.model.PartCustomization.recalculate","org.figuramc.figura.animation.AnimationPlayer.tick","org.figuramc.figura.avatar.Avatar.applyAnimations"]:
+    print(f"{incl.get(k,0)*100/max(n,1):5.1f}% {k}")

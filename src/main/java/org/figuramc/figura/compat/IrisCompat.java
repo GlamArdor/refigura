@@ -8,4 +8,9 @@ public class IrisCompat {
     public static void assignPipelinesToIrisPrograms() {
         // every Figura render type now sits on a vanilla pipeline, which Iris already knows
     }
+
+    /** Only called when Iris is loaded (see ClientAPI.HAS_IRIS). */
+    public static boolean isShadowPass() {
+        return IrisApi.getInstance().isRenderingShadowPass();
+    }
 }

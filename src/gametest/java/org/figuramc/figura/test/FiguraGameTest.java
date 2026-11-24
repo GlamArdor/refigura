@@ -123,8 +123,33 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			log.check(ok + " of " + ids.size() + " cached avatars load and run", ok == ids.size());
 
 			ctx.takeScreenshot("figura-crowd");
+			org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter.COST.clear();
+			long framesBefore = org.figuramc.figura.FiguraMod.frames;
 			double crowdFps = fps(ctx, 5000);
+			long frames = org.figuramc.figura.FiguraMod.frames - framesBefore;
+			java.util.List<java.util.Map.Entry<UUID, long[]>> costs = new ArrayList<>(org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter.COST.entrySet());
+			costs.sort((a, b) -> Long.compare(b.getValue()[0], a.getValue()[0]));
+			for (var e : costs.subList(0, Math.min(10, costs.size()))) {
+				int index = ids.indexOf(e.getKey());
+				String who = index >= 0 ? cached.get(index).getFileName().toString().substring(0, 12) : "self";
+				Avatar a = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(e.getKey()));
+				log.info(String.format(Locale.ROOT, "  cost %.2f ms/frame  %s (%s)", e.getValue()[0] / 1e6 / Math.max(1, frames), who, a == null ? "?" : a.name));
+			}
 			log.info(String.format(Locale.ROOT, "fps with %d avatars in view: %.0f", ids.size(), crowdFps));
+
+			ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.CROWD_MAX_AVATARS.value = 12);
+			ctx.waitTicks(40);
+			int shown = org.figuramc.figura.avatar.CrowdControl.shownCount();
+			double limitedFps = fps(ctx, 4000);
+			log.check("crowd control shows 12 nearest (" + shown + " shown, " + org.figuramc.figura.avatar.CrowdControl.hiddenCount() + " hidden)", shown == 12);
+			log.info(String.format(Locale.ROOT, "fps with crowd limit 12: %.0f", limitedFps));
+			ctx.takeScreenshot("figura-crowd-limited");
+			ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.CROWD_MAX_AVATARS.value = 32);
+			ctx.runOnClient(mc -> AvatarManager.panic = true);
+			ctx.waitTicks(10);
+			log.info(String.format(Locale.ROOT, "fps in panic mode (no avatars drawn): %.0f", fps(ctx, 3000)));
+			ctx.runOnClient(mc -> AvatarManager.panic = false);
+			ctx.waitTicks(20);
 
 			// the crowd steps back for a look at the player's own avatar from the front
 			ctx.runOnClient(mc -> {

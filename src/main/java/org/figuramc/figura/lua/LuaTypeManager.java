@@ -126,6 +126,29 @@ public class LuaTypeManager {
         return result;
     }
 
+    private static final int K_USERDATA = 0, K_DOUBLE = 1, K_STRING = 2, K_BOOLEAN = 3, K_FLOAT = 4, K_INT = 5, K_LONG = 6,
+            K_TABLE = 7, K_FUNCTION = 8, K_VALUE = 9, K_OBJECT = 10, K_ARRAY = 11;
+
+    private static int[] argumentKinds(Class<?>[] types) {
+        int[] kinds = new int[types.length];
+        for (int i = 0; i < types.length; i++) {
+            kinds[i] = switch (types[i].getName()) {
+                case "java.lang.Number", "java.lang.Double", "double" -> K_DOUBLE;
+                case "java.lang.String" -> K_STRING;
+                case "java.lang.Boolean", "boolean" -> K_BOOLEAN;
+                case "java.lang.Float", "float" -> K_FLOAT;
+                case "java.lang.Integer", "int" -> K_INT;
+                case "java.lang.Long", "long" -> K_LONG;
+                case "org.luaj.vm2.LuaTable" -> K_TABLE;
+                case "org.luaj.vm2.LuaFunction" -> K_FUNCTION;
+                case "org.luaj.vm2.LuaValue" -> K_VALUE;
+                case "java.lang.Object" -> K_OBJECT;
+                default -> types[i].isArray() ? K_ARRAY : K_USERDATA;
+            };
+        }
+        return kinds;
+    }
+
     public VarArgFunction getWrapper(Method method) {
         return new VarArgFunction() {
 
@@ -137,6 +160,8 @@ public class LuaTypeManager {
             private final Class<?>[] argumentTypes = method.getParameterTypes();
             private final Object[] actualArgs = new Object[argumentTypes.length];
             private final boolean[] requiredNotNil = getRequiredNotNil(method);
+            // the conversion for each parameter, worked out once instead of switching on its class name per call
+            private final int[] kinds = argumentKinds(argumentTypes);
 
             @Override
             public Varargs invoke(Varargs args) {
@@ -188,18 +213,19 @@ public class LuaTypeManager {
                         throw new LuaError("bad argument: " + method.getName() + " " + argIndex + " do not allow nil values, expected " + FiguraDocsManager.getNameFor(argumentTypes[i]));
                     if (argIndex <= args.narg() && !nil) {
                         try {
-                            actualArgs[i] = switch (argumentTypes[i].getName()) {
-                                case "java.lang.Number", "java.lang.Double", "double" -> args.checkdouble(argIndex);
-                                case "java.lang.String" -> args.checkjstring(argIndex);
-                                case "java.lang.Boolean", "boolean" -> args.toboolean(argIndex);
-                                case "java.lang.Float", "float" -> (float) args.checkdouble(argIndex);
-                                case "java.lang.Integer", "int" -> args.checkint(argIndex);
-                                case "java.lang.Long", "long" -> args.checklong(argIndex);
-                                case "org.luaj.vm2.LuaTable" -> args.checktable(argIndex);
-                                case "org.luaj.vm2.LuaFunction" -> args.checkfunction(argIndex);
-                                case "org.luaj.vm2.LuaValue" -> args.arg(argIndex);
-                                case "java.lang.Object" -> luaToJava(args.arg(argIndex));
-                                default -> argumentTypes[i].getName().startsWith("[") ? luaVarargToJava(args, argIndex, argumentTypes[i]) : args.checkuserdata(argIndex, argumentTypes[i]);
+                            actualArgs[i] = switch (kinds[i]) {
+                                case K_DOUBLE -> args.checkdouble(argIndex);
+                                case K_STRING -> args.checkjstring(argIndex);
+                                case K_BOOLEAN -> args.toboolean(argIndex);
+                                case K_FLOAT -> (float) args.checkdouble(argIndex);
+                                case K_INT -> args.checkint(argIndex);
+                                case K_LONG -> args.checklong(argIndex);
+                                case K_TABLE -> args.checktable(argIndex);
+                                case K_FUNCTION -> args.checkfunction(argIndex);
+                                case K_VALUE -> args.arg(argIndex);
+                                case K_OBJECT -> luaToJava(args.arg(argIndex));
+                                case K_ARRAY -> luaVarargToJava(args, argIndex, argumentTypes[i]);
+                                default -> args.checkuserdata(argIndex, argumentTypes[i]);
                             };
                         } catch (LuaError err) {
                             String expectedType = FiguraDocsManager.getNameFor(argumentTypes[i]);

@@ -676,7 +676,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
                 pos.set(vertex.x, vertex.y, vertex.z, 1);
                 pos.transform(customization.positionMatrix);
-                pos.add(pos.normalized().scale(vertexData.vertexOffset));
+                if (vertexData.vertexOffset != 0) // the offset is 0 for nearly every face; skip the allocating normalize
+                    pos.add(pos.normalized().scale(vertexData.vertexOffset));
                 normal.set(vertex.nx, vertex.ny, vertex.nz);
                 normal.transform(customization.normalMatrix);
                 uv.set(vertex.u, vertex.v, 1);

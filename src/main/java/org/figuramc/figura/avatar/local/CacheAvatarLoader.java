@@ -60,7 +60,11 @@ public class CacheAvatarLoader {
         LocalAvatarLoader.async(() -> {
             Path path = getAvatarCacheDirectory().resolve(hash + ".nbt");
             try {
-                target.loadAvatar(NbtIo.readCompressed(Files.newInputStream(path), NbtAccounter.unlimitedHeap()));
+                net.minecraft.nbt.CompoundTag nbt;
+                try (var in = Files.newInputStream(path)) {
+                    nbt = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+                }
+                net.minecraft.client.Minecraft.getInstance().execute(() -> target.loadAvatar(nbt));
                 FiguraMod.debug("Loaded avatar \"{}\" from cache to \"{}\"", hash, target.id);
             } catch (Exception e) {
                 FiguraMod.LOGGER.error("Failed to load cache avatar: " + hash, e);

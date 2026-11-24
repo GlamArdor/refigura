@@ -50,6 +50,11 @@ public abstract class LevelRendererMixin {
         if (state.outlineColor != 0 && RenderUtils.vanillaModelAndScript(avatar) && avatar.luaRuntime.renderer.outlineColor != null)
             state.outlineColor = ColorUtils.rgbToInt(avatar.luaRuntime.renderer.outlineColor) | 0xFF000000;
 
+        // the world pass walks the whole model; skip it for avatars without world parts (nearly all of them)
+        if (!avatar.hasWorldParts()) {
+            avatar.resetPivots();
+            return;
+        }
         Integer entityId = ((FiguraEntityRenderStateExtension) state).figura$getEntityId();
         if (entityId == null || minecraft.level == null)
             return;

@@ -1,5 +1,9 @@
 package org.figuramc.figura.avatar;
 
+import org.figuramc.figura.lua.api.ClientAPI;
+
+import org.figuramc.figura.config.Configs;
+
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -160,6 +164,13 @@ public class AvatarManager {
     }
 
     public static Avatar getAvatar(EntityRenderState state) {
+        Avatar avatar = getAvatarUnfiltered(state);
+        if (avatar != null && Configs.SKIP_SHADOW_PASS.value && ClientAPI.isShadowPass())
+            return null; // the shadow keeps the vanilla shape; the avatar is drawn once, in the main pass
+        return CrowdControl.isHidden(avatar) ? null : avatar;
+    }
+
+    private static Avatar getAvatarUnfiltered(EntityRenderState state) {
         if (panic || Minecraft.getInstance().level == null || state == null) return null;
 
         if (state instanceof AvatarRenderState playerRenderState) {
@@ -181,7 +192,13 @@ public class AvatarManager {
     }
 
     // tries to get data from an entity
+    // avatars switched off by crowd control look like panic mode to everything that draws them
     public static Avatar getAvatar(Entity entity) {
+        Avatar avatar = getAvatarUnfiltered(entity);
+        return CrowdControl.isHidden(avatar) ? null : avatar;
+    }
+
+    private static Avatar getAvatarUnfiltered(Entity entity) {
         if (panic || Minecraft.getInstance().level == null || entity == null)
             return null;
 
