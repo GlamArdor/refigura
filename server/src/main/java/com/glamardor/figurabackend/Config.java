@@ -18,6 +18,7 @@ public final class Config {
     public final int pingSize;
     public final int pingRate;
     public final String assetsUpstream;
+    public final boolean logRequests;
 
     private Config(Properties p) {
         port = Integer.parseInt(p.getProperty("port", "25500"));
@@ -29,6 +30,7 @@ public final class Config {
         pingSize = Integer.parseInt(p.getProperty("pingSize", "1024"));
         pingRate = Integer.parseInt(p.getProperty("pingRate", "32"));
         assetsUpstream = p.getProperty("assetsUpstream", "https://figura.moonlight-devs.org/api/assets");
+        logRequests = Boolean.parseBoolean(p.getProperty("logRequests", "false"));
     }
 
     public static Config load(Path file) throws IOException {
@@ -47,6 +49,7 @@ public final class Config {
             p.setProperty("pingSize", "1024");
             p.setProperty("pingRate", "32");
             p.setProperty("assetsUpstream", "https://figura.moonlight-devs.org/api/assets");
+            p.setProperty("logRequests", "false");
             try (OutputStream out = Files.newOutputStream(file)) {
                 p.store(out, "Figura backend. motd is a Minecraft text component in JSON.");
             }

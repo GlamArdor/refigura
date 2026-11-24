@@ -97,7 +97,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	// where the test takes its avatars from: the 1.21.8 profile the player actually used
 	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
 	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
-	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.0.0.jar"
+	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
 	jvmArgs "-Xmx6G"
 	if (findProperty("figuratest.jfr")) {

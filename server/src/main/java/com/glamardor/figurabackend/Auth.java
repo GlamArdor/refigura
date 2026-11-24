@@ -112,6 +112,11 @@ public final class Auth {
         return token;
     }
 
+    /** Logs a user out everywhere (after the name was freed). */
+    public void dropSessions(String key) {
+        sessions.values().removeIf(s -> s.key().equals(key));
+    }
+
     public Session session(String token) {
         if (token == null)
             return null;

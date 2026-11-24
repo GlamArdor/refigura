@@ -150,6 +150,18 @@ final class BackendTest {
                 status = Integer.parseInt(e.getMessage());
             }
             log.eq("a second key for a taken name is refused", status, 403);
+
+            // until the admin frees it from the server console
+            server.getOutputStream().write(("free " + myName + "\n").getBytes(StandardCharsets.UTF_8));
+            server.getOutputStream().flush();
+            Thread.sleep(1000);
+            try {
+                login(myName, KeyPairGenerator.getInstance("Ed25519").generateKeyPair());
+                status = 200;
+            } catch (IllegalStateException e) {
+                status = Integer.parseInt(e.getMessage());
+            }
+            log.eq("after \"free\" in the console the name goes to a new key", status, 200);
         } catch (Throwable e) {
             log.fail("backend test: " + e);
         } finally {

@@ -201,7 +201,11 @@ public final class Main {
             ctx.contentType("application/octet-stream").result(data);
         });
 
-        app.after(ctx -> System.out.println(ctx.method() + " " + ctx.path() + " -> " + ctx.status().getCode()));
+        // every request with logRequests, otherwise only the failed ones
+        app.after(ctx -> {
+            if (config.logRequests || ctx.status().getCode() >= 400)
+                System.out.println(ctx.method() + " " + ctx.path() + " -> " + ctx.status().getCode());
+        });
 
         app.ws("/ws", ws -> {
             ws.onConnect(hub::open);
@@ -212,10 +216,77 @@ public final class Main {
 
         app.start(config.port);
         System.out.println("Figura backend on port " + config.port + ", " + store.userCount() + " users, data in " + config.data.toAbsolutePath());
+        System.out.println("Type \"help\" for commands.");
+        Thread console = new Thread(() -> console(app), "console");
+        console.setDaemon(true);
+        console.start();
     }
 
+    /** Commands typed into the server window. Without a console (systemd) stdin is empty and this just ends. */
+    private void console(Javalin app) {
+        java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8));
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                String[] parts = line.trim().split("\\s+", 2);
+                try {
+                    command(app, parts[0].toLowerCase(java.util.Locale.ROOT), parts.length > 1 ? parts[1].trim() : "");
+                } catch (Exception e) {
+                    System.out.println("failed: " + e);
+                }
+            }
+        } catch (java.io.IOException ignored) {
+        }
+    }
+
+    private void command(Javalin app, String command, String arg) throws Exception {
+        switch (command) {
+            case "" -> {
+            }
+            case "help" -> System.out.println("""
+                    users          everybody who ever logged in, the last seen first
+                    user <name>    one user: licensed or not, avatars
+                    online         how many clients are connected
+                    free <name>    forget a user, the name goes to the next one to log in
+                    stop           shut the server down""");
+            case "users" -> {
+                java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault());
+                for (Store.User user : store.users())
+                    System.out.printf("%-16s %s  %s  %d avatar(s)%n", user.name, user.licensed ? "licensed" : "        ",
+                            format.format(java.time.Instant.ofEpochMilli(user.lastSeen)), user.avatars.size());
+                System.out.println(store.userCount() + " users");
+            }
+            case "user" -> {
+                Store.User user = store.get(arg);
+                if (user == null) {
+                    System.out.println("no user " + arg);
+                    return;
+                }
+                System.out.println(user.name + (user.licensed ? ", licensed " + user.mojangUuid : ", not licensed"));
+                System.out.println("avatars: " + user.avatars.keySet() + ", equipped: " + user.equipped);
+            }
+            case "online" -> System.out.println(hub.online() + " connected");
+            case "free" -> {
+                Store.User user = store.get(arg);
+                if (user == null || !store.remove(arg)) {
+                    System.out.println("no user " + arg);
+                    return;
+                }
+                auth.dropSessions(user.key());
+                System.out.println(user.name + " freed");
+            }
+            case "stop" -> {
+                app.stop();
+                System.exit(0);
+            }
+            default -> System.out.println("unknown command, try help");
+        }
+    }
+
+    /** The caller's login, or null when there is none or its user was freed meanwhile. */
     private Auth.Session session(Context ctx) {
-        return auth.session(ctx.header("token"));
+        Auth.Session session = auth.session(ctx.header("token"));
+        return session == null || store.get(session.name()) == null ? null : session;
     }
 
     private void asset(Context ctx, String version, String path) throws Exception {

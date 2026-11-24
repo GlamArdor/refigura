@@ -142,4 +142,22 @@ public final class Store {
     public int userCount() {
         return users.size();
     }
+
+    public List<User> users() {
+        List<User> list = new ArrayList<>(users.values());
+        list.sort((a, b) -> Long.compare(b.lastSeen, a.lastSeen));
+        return list;
+    }
+
+    /** Forgets a user: the name is free for the next key that logs in with it. Returns false for an unknown name. */
+    public synchronized boolean remove(String name) throws IOException {
+        User user = users.remove(keyOf(name));
+        if (user == null)
+            return false;
+        ownerIds.remove(ownerId(user.key()));
+        Files.deleteIfExists(usersDir.resolve(user.key() + ".json"));
+        for (String hash : user.avatars.values())
+            collect(hash);
+        return true;
+    }
 }
