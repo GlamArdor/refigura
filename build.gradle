@@ -10,6 +10,8 @@ base {
 }
 
 repositories {
+	// luaj-core with the cheaper debug hook, built by tools/luaj/build-luaj.sh
+	maven { url = "${rootDir}/libs/maven" }
 	maven { url = 'https://jitpack.io' }
 	maven {
 		url = "https://api.modrinth.com/maven"
@@ -29,8 +31,8 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
-	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura"))
-	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik1"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura") { exclude module: 'luaj-core' })
 	include(implementation("com.neovisionaries:nv-websocket-client:${project.nv_websocket}"))
 
 	// Optional integrations: only compiled against, the player brings the mods.

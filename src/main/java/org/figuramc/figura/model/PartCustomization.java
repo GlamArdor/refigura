@@ -6,7 +6,6 @@ import org.figuramc.figura.math.matrix.FiguraMat4;
 import org.figuramc.figura.math.vector.FiguraVec3;
 import org.figuramc.figura.model.rendering.texture.FiguraRenderTypes;
 
-import java.util.Stack;
 
 public class PartCustomization {
 
@@ -397,28 +396,31 @@ public class PartCustomization {
 
     public static class PartCustomizationStack {
 
-        private final Stack<PartCustomization> stack = new Stack<>() {{
-            add(new PartCustomization());
-        }};
+        // a plain list instead of java.util.Stack: that one locks on every push and pop
+        private final java.util.ArrayList<PartCustomization> stack = new java.util.ArrayList<>();
+
+        {
+            stack.add(new PartCustomization());
+        }
 
         public void push(PartCustomization customization) {
             // copy stack
             PartCustomization newCustomization = new PartCustomization();
-            stack.peek().copyTo(newCustomization);
+            peek().copyTo(newCustomization);
 
             // modify
             newCustomization.modify(customization);
 
             // add
-            stack.push(newCustomization);
+            stack.add(newCustomization);
         }
 
         public void pop() {
-            stack.pop();
+            stack.remove(stack.size() - 1);
         }
 
         public PartCustomization peek() {
-            return stack.peek();
+            return stack.get(stack.size() - 1);
         }
 
         public boolean isEmpty() {

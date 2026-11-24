@@ -53,6 +53,15 @@ public abstract class MinecraftMixin {
             FiguraToast.sendToast(FiguraText.of("toast.reload"));
         }
 
+        // crowd keys
+        Minecraft self = (Minecraft) (Object) this;
+        while (Configs.BLOCK_TARGET_BUTTON.keyBind.consumeClick())
+            org.figuramc.figura.avatar.CrowdControl.toggleBlockTarget(self);
+        while (Configs.RELOAD_TARGET_BUTTON.keyBind.consumeClick())
+            org.figuramc.figura.avatar.CrowdControl.reloadTarget(self);
+        while (Configs.RELOAD_ALL_BUTTON.keyBind.consumeClick())
+            org.figuramc.figura.avatar.CrowdControl.reloadAll();
+
         // reload avatar button
         if (Configs.WARDROBE_BUTTON.keyBind.consumeClick())
             this.gui.setScreen(new WardrobeScreen(null));

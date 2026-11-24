@@ -77,6 +77,13 @@ public class Configs {
             CROWD_DISTANCE = new ConfigType.PositiveIntConfig("crowd_distance", PERFORMANCE, 64),
             CROWD_MAX_AVATARS = new ConfigType.PositiveIntConfig("crowd_max_avatars", PERFORMANCE, 32),
             CROWD_TARGET_FPS = new ConfigType.PositiveIntConfig("crowd_target_fps", PERFORMANCE, 60);
+    public static final ConfigType.KeybindConfig
+            BLOCK_TARGET_BUTTON = new ConfigType.KeybindConfig("block_target_button", PERFORMANCE, "key.keyboard.unknown"),
+            RELOAD_TARGET_BUTTON = new ConfigType.KeybindConfig("reload_target_button", PERFORMANCE, "key.keyboard.unknown"),
+            RELOAD_ALL_BUTTON = new ConfigType.KeybindConfig("reload_all_button", PERFORMANCE, "key.keyboard.unknown");
+    @SuppressWarnings("unused")
+    public static final ConfigType.ButtonConfig
+            RELOAD_ALL = new ConfigType.ButtonConfig("reload_all", PERFORMANCE, org.figuramc.figura.avatar.CrowdControl::reloadAll);
 
 
     // -- nameplate -- // 

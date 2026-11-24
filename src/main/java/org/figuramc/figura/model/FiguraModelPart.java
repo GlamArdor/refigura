@@ -101,12 +101,30 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
         this.formatVersion = formatVersion;
     }
 
+    // the vertex lists by texture index, so drawing does not box and hash every part every frame;
+    // the map and the face counts are only filled while the model is read
+    private List<Vertex>[] vertexLists;
+    private int[] faceCounts;
+
+    @SuppressWarnings("unchecked")
     public boolean pushVerticesImmediate(ImmediateFiguraRenderer avatarRenderer, int[] remainingComplexity) {
-        for (int i = 0; i < facesByTexture.size(); i++) {
+        int n = facesByTexture.size();
+        if (faceCounts == null || faceCounts.length != n) {
+            List<Vertex>[] lists = new List[n];
+            int[] counts = new int[n];
+            for (int i = 0; i < n; i++) {
+                lists[i] = vertices.get(i);
+                counts[i] = facesByTexture.get(i);
+            }
+            vertexLists = lists;
+            faceCounts = counts;
+        }
+        for (int i = 0; i < n; i++) {
             if (remainingComplexity[0] <= 0)
                 return false;
-            remainingComplexity[0] -= facesByTexture.get(i);
-            avatarRenderer.pushFaces(facesByTexture.get(i) + Math.min(remainingComplexity[0], 0), remainingComplexity, textures.get(i), vertices.get(i));
+            int faces = faceCounts[i];
+            remainingComplexity[0] -= faces;
+            avatarRenderer.pushFaces(faces + Math.min(remainingComplexity[0], 0), remainingComplexity, textures.get(i), vertexLists[i]);
         }
         return true;
     }

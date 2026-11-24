@@ -8,6 +8,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
+import org.figuramc.figura.avatar.CrowdControl;
 import org.figuramc.figura.backend2.NetworkStuff;
 import org.figuramc.figura.config.Configs;
 import org.jetbrains.annotations.Nullable;
@@ -42,11 +43,32 @@ public class DebugEntryFigura implements DebugScreenEntry {
         }
         lines.add(String.format("Pings per second: ↑%d, ↓%d", NetworkStuff.pingsSent, NetworkStuff.pingsReceived));
 
+        // crowd control and what the avatars cost
+        if (Configs.CROWD_CONTROL.value)
+            lines.add(String.format("Crowd: %d shown, %d hidden, limit %d", CrowdControl.shownCount(), CrowdControl.hiddenCount(), CrowdControl.budget()));
+        List<CrowdControl.Cost> costs = CrowdControl.costs();
+        if (!costs.isEmpty()) {
+            lines.add(String.format(java.util.Locale.ROOT, "Avatars: %.2f ms/frame", CrowdControl.totalCost()));
+            for (int k = 0; k < Math.min(3, costs.size()); k++) {
+                CrowdControl.Cost cost = costs.get(k);
+                lines.add(String.format(java.util.Locale.ROOT, "  %.2f ms %s", cost.millisPerFrame(), nameOf(level, cost.owner())));
+            }
+        }
+
         lines.add("");
 
         for (String line : lines) {
             debugScreenDisplayer.addLine(line);
         }
+    }
+
+    private static String nameOf(@Nullable Level level, java.util.UUID id) {
+        if (level != null) {
+            for (net.minecraft.world.entity.player.Player player : level.players())
+                if (player.getUUID().equals(id))
+                    return player.getName().getString();
+        }
+        return id.toString().substring(0, 8);
     }
 
     @Override

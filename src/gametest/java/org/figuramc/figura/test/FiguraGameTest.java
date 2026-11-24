@@ -151,6 +151,22 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> AvatarManager.panic = false);
 			ctx.waitTicks(20);
 
+			// F3 numbers and the "block the player in sight" key
+			java.util.List<org.figuramc.figura.avatar.CrowdControl.Cost> f3 = org.figuramc.figura.avatar.CrowdControl.costs();
+			log.check("F3 shows avatar costs (" + f3.size() + " avatars, " + String.format(Locale.ROOT, "%.2f", org.figuramc.figura.avatar.CrowdControl.totalCost()) + " ms/frame)", !f3.isEmpty());
+			UUID aimed = ids.get(3);
+			ctx.runOnClient(mc -> {
+				net.minecraft.world.entity.Entity e = mc.level.getEntity(800003);
+				mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, e.position().add(0, 0.9, 0));
+			});
+			ctx.waitTicks(2);
+			ctx.runOnClient(org.figuramc.figura.avatar.CrowdControl::toggleBlockTarget);
+			boolean blocked = ctx.computeOnClient(mc -> org.figuramc.figura.permissions.PermissionManager.get(aimed).getCategory() == org.figuramc.figura.permissions.Permissions.Category.BLOCKED);
+			ctx.runOnClient(org.figuramc.figura.avatar.CrowdControl::toggleBlockTarget);
+			boolean unblocked = ctx.computeOnClient(mc -> org.figuramc.figura.permissions.PermissionManager.get(aimed).getCategory() != org.figuramc.figura.permissions.Permissions.Category.BLOCKED);
+			log.check("block key blocks the player in sight and unblocks again", blocked && unblocked);
+			ctx.runOnClient(mc -> org.figuramc.figura.permissions.PermissionManager.setDefaultFor(aimed, org.figuramc.figura.permissions.Permissions.Category.MAX));
+
 			// the crowd steps back for a look at the player's own avatar from the front
 			ctx.runOnClient(mc -> {
 				for (int i = 0; i < ids.size(); i++) {
@@ -208,6 +224,14 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			ctx.takeScreenshot("figura-gui-tablist");
 			ctx.getInput().releaseKey(com.mojang.blaze3d.platform.InputConstants.KEY_TAB);
 			log.check("tab list with portraits draws", true);
+			ctx.runOnClient(mc -> {
+				mc.debugEntries.setStatus(org.figuramc.figura.FiguraMod.FIGURA_DEBUG_KEY, net.minecraft.client.gui.components.debug.DebugScreenEntryStatus.IN_OVERLAY);
+				mc.debugEntries.setOverlayVisible(true);
+			});
+			ctx.waitTicks(30);
+			ctx.takeScreenshot("figura-gui-f3");
+			ctx.runOnClient(mc -> mc.debugEntries.setOverlayVisible(false));
+			log.check("F3 with Figura lines draws", true);
 		} catch (Throwable e) {
 			log.fail("action wheel / tab list: " + e);
 		}

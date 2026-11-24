@@ -5,7 +5,7 @@ plugins {
 }
 
 def profile = 'C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3'
-def figuraJar = file('../build/libs/figura-unified-0.1.6+26.3-unified.1.0.0.jar')
+def figuraJar = fileTree('../build/libs') { include 'figura-unified-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
 
 dependencies {
 	minecraft "com.mojang:minecraft:26.3"
