@@ -12,9 +12,8 @@ public interface LivingEntityAccessor {
     @Accessor("jumping")
     boolean isJumping();
 
-    @Intrinsic
-    @Invoker("getCurrentSwingDuration")
-    int getSwingDuration();
+    @Accessor("swingState")
+    LivingEntity.SwingState figura$getSwingState();
 
     @Intrinsic
     @Invoker("updateWalkAnimation")

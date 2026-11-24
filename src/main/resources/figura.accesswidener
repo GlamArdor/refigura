@@ -41,3 +41,4 @@ accessible method net/minecraft/client/renderer/entity/layers/EquipmentLayerRend
 accessible class net/minecraft/client/gui/components/SubtitleOverlay$Subtitle
 accessible class net/minecraft/client/particle/ParticleResources$MutableSpriteSet
 accessible class net/minecraft/client/resources/model/AtlasManager$AtlasEntry
+accessible field net/minecraft/client/renderer/blockentity/state/BlockEntityRenderState blockState Lnet/minecraft/world/level/block/state/BlockState;

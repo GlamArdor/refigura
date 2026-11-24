@@ -8,10 +8,8 @@
     "ElytraLayerAccessor",
     "GuiMixin",
     "HumanoidArmorLayerMixinFabric",
-    "LevelRendererMixinFabric"
   ],
-  "mixins": [
-  ],
+  "mixins": [],
   "injectors": {
     "defaultRequire": 1
   }

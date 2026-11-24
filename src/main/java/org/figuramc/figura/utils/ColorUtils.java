@@ -110,7 +110,7 @@ public class ColorUtils {
 
         try {
             ChatFormatting formatting = ChatFormatting.valueOf(hex.toUpperCase(Locale.US));
-            Integer i = formatting.getColor();
+            Integer i = formattingColor(formatting);
             if (i != null)
                 return intToRGB(i);
         } catch (Exception ignored) {}
@@ -240,5 +240,11 @@ public class ColorUtils {
     public static FiguraVec4 intToARGB(int color) {
         int[] rgb = ColorUtils.split(color, 4);
         return FiguraVec4.of(rgb[3] / 255f, rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f);
+    }
+
+    /** ChatFormatting lost its colours in 26.x; the team colour enum still carries the same palette. */
+    public static int formattingColor(net.minecraft.ChatFormatting formatting) {
+        net.minecraft.world.scores.TeamColor color = net.minecraft.world.scores.TeamColor.byName(formatting.name().toLowerCase(java.util.Locale.ROOT));
+        return color == null ? 0xFFFFFF : color.rgb();
     }
 }

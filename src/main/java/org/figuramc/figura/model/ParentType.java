@@ -28,7 +28,7 @@ public enum ParentType {
 
     // Miscellaneous
     World(true, false, "WORLD"),
-    Hud(true, false, "HUD", "HeadsUpDisplay", "Gui", "GUI", "GraphicalUserInterface", "JraficalUserInterface"),
+    Hud(true, false, "HUD", "HeadsUpDisplay", "Hud", "GUI", "GraphicalUserInterface", "JraficalUserInterface"),
     Camera("CAMERA", "Billboard", "BILLBOARD"),
     Skull(true, false, "SKULL", "☠"),
     Portrait(true, false, "PORTRAIT"),

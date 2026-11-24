@@ -37,7 +37,7 @@ public class KeyboardHandlerMixin {
         if (avatar == null || avatar.luaRuntime == null)
             return;
 
-        if (avatar.keyPressEvent(event.key(), action, event.modifiers()) && (this.minecraft.mouseHandler.isMouseGrabbed() || this.minecraft.screen == null)) {
+        if (avatar.keyPressEvent(event.key(), action, event.modifiers()) && (this.minecraft.mouseHandler.isMouseGrabbed() || this.minecraft.gui.screen() == null)) {
             ci.cancel();
             return;
         }
@@ -52,6 +52,6 @@ public class KeyboardHandlerMixin {
     private void charTyped(long window, CharacterEvent characterEvent, CallbackInfo ci) {
         Avatar avatar = AvatarManager.getAvatarForPlayer(FiguraMod.getLocalPlayerUUID());
         if (avatar != null)
-            avatar.charTypedEvent(Character.toString(characterEvent.codepoint()), characterEvent.modifiers(), characterEvent.codepoint());
+            avatar.charTypedEvent(Character.toString(characterEvent.codepoint()), 0, characterEvent.codepoint());
     }
 }

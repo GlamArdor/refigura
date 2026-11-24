@@ -3,8 +3,7 @@
   "minVersion": "0.8",
   "package": "org.figuramc.figura.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": [
-  ],
+  "mixins": [],
   "client": [
     "AABBInvoker",
     "BiomeAccessor",
@@ -19,6 +18,7 @@
     "FoodDataMixin",
     "ItemStackMixin",
     "LivingEntityAccessor",
+    "SwingStateAccessor",
     "LivingEntityMixin",
     "MinecraftAccesor",
     "MinecraftMixin",
@@ -30,8 +30,6 @@
     "ReloadableResourceManagerMixin",
     "SNIHelperMixin",
     "TextDisplayMixin",
-    "compat.GeckolibGeoArmorRendererMixin",
-    "compat.GeckolibGeoRendererMixin",
     "compat.SimpleVCMixin",
     "font.BakedSheetGlyphMixin",
     "font.BitmapGlyphMixin",
@@ -88,13 +86,9 @@
     "render.PoseStackAccessor",
     "render.TextureAtlasAccessor",
     "render.TextureManagerAccessor",
-    "render.feature.FeatureRendererDispatcherMixin",
     "render.feature.FlameFeatureRendererMixin",
     "render.feature.ItemFeatureRendererMixin",
     "render.feature.ModelFeatureRendererMixin",
-    "render.feature.ModelPartFeatureRendererMixin",
-    "render.feature.NameTagFeatureRenderer$StorageMixin",
-    "render.feature.NameTagFeatureRendererMixin",
     "render.layers.CapeLayerMixin",
     "render.layers.CustomHeadLayerMixin",
     "render.layers.EquipmentLayerRendererAccessor",
@@ -109,10 +103,8 @@
     "render.model.PartPoseMixin",
     "render.nodeRenderer.ItemDisplayContextMixin",
     "render.nodeRenderer.SubmitNodeCollectionMixin",
-    "render.nodeRenderer.SubmitNodeStorage$FlameSubmitMixin",
-    "render.nodeRenderer.SubmitNodeStorage$ItemSubmitMixin",
-    "render.nodeRenderer.SubmitNodeStorage$ModelPartSubmitMixin",
-    "render.nodeRenderer.SubmitNodeStorage$ModelSubmitMixin",
+    "render.nodeRenderer.SubmitNodeCollectionNameTagMixin",
+    "render.nodeRenderer.SubmitNodeCollectionCustomGeometryMixin",
     "render.nodeRenderer.SubmitNodeStorageMixin",
     "render.renderers.AbstractSignRendererMixin",
     "render.renderers.ArrowRendererMixin",
@@ -123,7 +115,6 @@
     "render.renderers.HandRenderSelectionAccessor",
     "render.renderers.ItemInHandRendererMixin",
     "render.renderers.ItemModelResolverMixin",
-    "render.renderers.ItemRendererMixin",
     "render.renderers.ItemStackRenderState$LayerRenderStateAccessor",
     "render.renderers.ItemStackRenderStateMixin",
     "render.renderers.LivingEntityRendererMixin",
@@ -139,8 +130,7 @@
     "sound.SoundManagerAccessor",
     "sound.SubtitleOverlayMixin"
   ],
-  "server": [
-  ],
+  "server": [],
   "injectors": {
     "defaultRequire": 1
   }

@@ -1,5 +1,8 @@
 package org.figuramc.figura.mixin.render;
 
+import org.figuramc.figura.math.matrix.FiguraMat4;
+import org.joml.Matrix4f;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
@@ -29,18 +32,19 @@ public abstract class CameraMixin {
     @Shadow protected abstract void setRotation(float yaw, float pitch);
     @Shadow protected abstract void move(float x, float y, float z);
 
-    @Inject(method = "setup", at = @At(value = "HEAD"))
-    private void setupAvatarVar(Level level, Entity focusedEntity, boolean bl, boolean bl2, float f, CallbackInfo ci) {
-        avatar = AvatarManager.getAvatar(focusedEntity);
+    @Shadow private Entity entity;
+    @Shadow private float fovModifier;
+
+    @Inject(method = "alignWithEntity", at = @At(value = "HEAD"))
+    private void setupAvatarVar(float partialTicks, CallbackInfo ci) {
+        avatar = AvatarManager.getAvatar(entity);
     }
 
     // Neo adds roll in addition to pitch and yaw
-    @Inject(method = "setup", at = {@At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V", shift = At.Shift.AFTER), @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V", shift = At.Shift.AFTER)}, require = 1)
-    private void setupRot(Level level, Entity entity, boolean bl, boolean bl2, float f, CallbackInfo ci) {
-        if (!RenderUtils.vanillaModelAndScript(avatar)) {
-            avatar = null;
+    @Inject(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FF)V", shift = At.Shift.AFTER), require = 1)
+    private void setupRot(float partialTicks, CallbackInfo ci) {
+        if (!RenderUtils.vanillaModelAndScript(avatar))
             return;
-        }
 
         float x = xRot;
         float y = yRot;
@@ -60,7 +64,7 @@ public abstract class CameraMixin {
         setRotation(y, x);
     }
 
-    @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 0)
+    @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 0)
     private double setupPivotX(double originalX) {
         if (RenderUtils.vanillaModelAndScript(avatar)) {
             double x = originalX;
@@ -79,7 +83,7 @@ public abstract class CameraMixin {
         return originalX;
     }
 
-    @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 1)
+    @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 1)
     private double setupPivotY(double originalY) {
         if (RenderUtils.vanillaModelAndScript(avatar)) {
             double y = originalY;
@@ -98,7 +102,7 @@ public abstract class CameraMixin {
         return originalY;
     }
 
-    @ModifyArg(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 2)
+    @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V"), index = 2)
     private double setupPivotZ(double originalZ) {
         if (RenderUtils.vanillaModelAndScript(avatar)) {
             double z = originalZ;
@@ -118,8 +122,8 @@ public abstract class CameraMixin {
     }
 
 
-    @Inject(method = "setup", at = @At(value = "RETURN"))
-    private void setupPos(Level level, Entity entity, boolean bl, boolean bl2, float f, CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At(value = "RETURN"))
+    private void setupPos(float partialTicks, CallbackInfo ci) {
         if (RenderUtils.vanillaModelAndScript(avatar)) {
             FiguraVec3 pos = avatar.luaRuntime.renderer.cameraPos;
             if (pos != null && pos.notNaN())
@@ -139,5 +143,35 @@ public abstract class CameraMixin {
     private void yRot(CallbackInfoReturnable<Float> cir) {
         if (UIHelper.paperdoll)
             cir.setReturnValue(0f);
+    }
+
+    // roll and the full camera matrix from scripts; this also feeds frustum culling, so nothing pops in at an angle
+    @ModifyReturnValue(method = "getViewRotationMatrix", at = @At("RETURN"))
+    private Matrix4f figura$viewRotation(Matrix4f dest) {
+        Avatar avatar = AvatarManager.getAvatar(entity);
+        if (!RenderUtils.vanillaModelAndScript(avatar))
+            return dest;
+        FiguraMat4 mat = avatar.luaRuntime.renderer.cameraMat;
+        if (mat != null)
+            return dest.set(mat.toMatrix4f().mul(dest));
+        float roll = 0f;
+        FiguraVec3 rot = avatar.luaRuntime.renderer.cameraRot;
+        if (rot != null && rot.notNaN())
+            roll = (float) rot.z;
+        FiguraVec3 offset = avatar.luaRuntime.renderer.cameraOffsetRot;
+        if (offset != null && offset.notNaN())
+            roll += (float) offset.z;
+        if (roll != 0f)
+            dest.rotateLocalZ((float) Math.toRadians(roll));
+        return dest;
+    }
+
+    @Inject(method = "tickFov", at = @At("RETURN"))
+    private void figura$scriptFov(CallbackInfo ci) {
+        Avatar avatar = AvatarManager.getAvatar(entity);
+        if (RenderUtils.vanillaModelAndScript(avatar)) {
+            Float fov = avatar.luaRuntime.renderer.fov;
+            if (fov != null) this.fovModifier = fov;
+        }
     }
 }

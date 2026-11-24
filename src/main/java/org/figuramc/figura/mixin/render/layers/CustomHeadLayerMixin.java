@@ -8,10 +8,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HeadedModel;
 import net.minecraft.client.model.object.skull.SkullModelBase;
-import net.minecraft.client.renderer.MultiBufferSource;
+import org.figuramc.figura.model.rendering.buffer.FiguraBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.block.model.ItemTransform;
+import net.minecraft.client.resources.model.cuboid.ItemTransform;
 import net.minecraft.client.renderer.blockentity.SkullBlockRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.CustomHeadLayer;
@@ -104,7 +104,7 @@ public abstract class CustomHeadLayerMixin<S extends LivingEntityRenderState, M 
                 Avatar skullAvatar = SkullBlockRendererHelper.resolveAvatar(entityState.wornHeadProfile != null ? entityState.wornHeadProfile : (itemStack != null ? itemStack.get(DataComponents.PROFILE) : null));
                 SkullBlockRendererHelper.setAvatar(skullAvatar);
 
-                SkullBlockRenderer.submitSkull(null, 0f, f, stack, submitNodeCollector, i, skullModelBase,
+                SkullBlockRenderer.submitSkull(f, stack, submitNodeCollector, i, skullModelBase,
                         renderType, entityState.outlineColor, null);
             })) {
                 ci.cancel();

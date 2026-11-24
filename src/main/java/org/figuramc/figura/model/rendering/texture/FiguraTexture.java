@@ -2,11 +2,11 @@ package org.figuramc.figura.model.rendering.texture;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
-import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.AddressMode;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.GpuFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.MipmapStrategy;
 import net.minecraft.client.renderer.texture.SimpleTexture;
@@ -151,8 +151,13 @@ public class FiguraTexture extends SimpleTexture {
     @Override
     protected void doLoad(NativeImage nativeImage) {
         GpuDevice gpuDevice = RenderSystem.getDevice();
-        this.texture = gpuDevice.createTexture(this.resourceId()::toString, 5, TextureFormat.RGBA8, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
-        this.textureView = gpuDevice.createTextureView(this.texture);
+        // scripts can mark a texture dirty every frame: reuse the GPU texture instead of leaking a new one each time
+        if (this.texture == null || this.texture.isClosed() || this.texture.getWidth(0) != nativeImage.getWidth() || this.texture.getHeight(0) != nativeImage.getHeight()) {
+            if (this.textureView != null) this.textureView.close();
+            if (this.texture != null) this.texture.close();
+            this.texture = gpuDevice.createTexture(this.resourceId()::toString, 5, GpuFormat.RGBA8_UNORM, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
+            this.textureView = gpuDevice.createTextureView(this.texture);
+        }
         gpuDevice.createCommandEncoder().writeToTexture(this.texture, nativeImage);
     }
 

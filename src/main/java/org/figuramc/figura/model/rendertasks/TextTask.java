@@ -1,10 +1,11 @@
 package org.figuramc.figura.model.rendertasks;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.MultiBufferSource;
+import org.figuramc.figura.model.rendering.buffer.FiguraBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.network.chat.Component;
 import org.figuramc.figura.FiguraMod;
@@ -52,7 +53,7 @@ public class TextTask extends RenderTask {
     }
 
     @Override
-    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay) {
+    public void render(PoseStack poseStack, FiguraBufferSource buffer, int light, int overlay) {
         if (opacity == 0) return; // lol
 
         // prepare matrices
@@ -68,30 +69,21 @@ public class TextTask extends RenderTask {
         Font.DisplayMode displayMode = seeThrough ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.POLYGON_OFFSET;
         float vertexOffset = outline ? FiguraMod.VERTEX_OFFSET : 0f;
 
+        SubmitNodeCollector collector = buffer.collector();
+        if (collector == null)
+            return;
+
         // background
         if (bg != 0) {
             int offset = alignment.apply(cacheWidth);
-            float x1 = -1 - offset;
-            float x2 = cacheWidth - offset;
-            VertexConsumer vertexConsumer = buffer.getBuffer(seeThrough ? RenderTypes.textBackgroundSeeThrough() : RenderTypes.textBackground());
-            vertexConsumer.addVertex(matrix, x1, -1f, vertexOffset).setColor(bg).setLight(l);
-            vertexConsumer.addVertex(matrix, x1, cacheHeight, vertexOffset).setColor(bg).setLight(l);
-            vertexConsumer.addVertex(matrix, x2, cacheHeight, vertexOffset).setColor(bg).setLight(l);
-            vertexConsumer.addVertex(matrix, x2, -1f, vertexOffset).setColor(bg).setLight(l);
+            collector.submitTextBackground(poseStack, -1 - offset, -1f, cacheWidth - offset, cacheHeight, bg, displayMode, l);
         }
 
-        // text
+        // text; the outline is drawn by vanilla's text renderer now
         for (int i = 0, j = 0; i < text.size(); i++, j += (font.lineHeight + 1)) {
             Component text = this.text.get(i);
             int x = -alignment.apply(font, text);
-
-            if (outline) {
-                font.drawInBatch8xOutline(text.getVisualOrderText(), x, j, -1, out, matrix, buffer, l);
-                if (seeThrough)
-                    font.drawInBatch(text, x, j, op, shadow, matrix, buffer, displayMode, 0, l);
-            } else {
-                font.drawInBatch(text, x, j, op, shadow, matrix, buffer, displayMode, 0, l);
-            }
+            collector.submitText(poseStack, x, j, text.getVisualOrderText(), shadow, displayMode, l, op, 0, outline ? out | 0xFF000000 : 0);
         }
     }
 

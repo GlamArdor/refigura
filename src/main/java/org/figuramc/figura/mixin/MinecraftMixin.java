@@ -152,4 +152,12 @@ public abstract class MinecraftMixin {
         FiguraMod.tick();
         FiguraMod.popProfiler();
     }
+
+    @Inject(method = "pick(F)V", at = @At("RETURN"))
+    private void figura$extendedPick(float partialTicks, CallbackInfo ci) {
+        FiguraMod.pushProfiler(FiguraMod.MOD_ID);
+        FiguraMod.pushProfiler("extendedPick");
+        FiguraMod.extendedPickEntity = org.figuramc.figura.utils.EntityUtils.getViewedEntity(32);
+        FiguraMod.popProfiler(2);
+    }
 }

@@ -1,5 +1,9 @@
 package org.figuramc.figura.mixin.fabric;
 
+import net.minecraft.util.Unit;
+
+import net.minecraft.client.model.Model;
+
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -190,8 +194,8 @@ public abstract class HumanoidArmorLayerMixinFabric<S extends HumanoidRenderStat
     @Unique
     private void figura$prepareArmorRender(PoseStack stack) {
         stack.scale(16, 16, 16);
-        stack.mulPose(Axis.XP.rotationDegrees(180f));
-        stack.mulPose(Axis.YP.rotationDegrees(180f));
+        stack.rotate(Axis.XP.rotationDegrees(180f));
+        stack.rotate(Axis.YP.rotationDegrees(180f));
     }
 
     @Unique
@@ -265,56 +269,25 @@ public abstract class HumanoidArmorLayerMixinFabric<S extends HumanoidRenderStat
     }
 
 
-    // Similar to vanilla's renderArmorModel, but it renders each part individually, instead of the whole model at once.
-    // Could be optimized by calculating the tint, overlays, and trims beforehand instead of re-calculating for each ModelPart, but it's not super important.
+    // Draws one armor part on its own: vanilla's layer renderer does dye, trims and glint, the model is just the part.
     @Unique
     private void figura$renderArmorPart(ModelPart modelPart, PoseStack poseStack, SubmitNodeCollector nodeCollector, int light, ItemStack itemStack, EquipmentSlot armorSlot) {
-        boolean hasGlint = itemStack.hasFoil();
-
         modelPart.visible = true;
         modelPart.xRot = 0;
         modelPart.yRot = 0;
         modelPart.zRot = 0;
         EquipmentClientInfo.LayerType layerType = this.usesInnerModel(armorSlot) ? EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS : EquipmentClientInfo.LayerType.HUMANOID;
         Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
-
-        if (equippable == null)
+        if (equippable == null || equippable.assetId().isEmpty())
             return;
 
-        Optional<ResourceKey<EquipmentAsset>> location = equippable.assetId();
-        if (location.isEmpty())
-            return;
-
-        List<EquipmentClientInfo.Layer> list = ((EquipmentLayerRendererAccessor)this.equipmentRenderer).figura$getAssetsManager().get(location.get()).getLayers(layerType);
-
-        int i = DyedItemColor.getOrDefault(itemStack, 0);
-        int order = 0;
-
-        for(EquipmentClientInfo.Layer layer : list) {
-            int k = EquipmentLayerRendererAccessor.getColorForLayer(layer, i);
-
-            if (k != 0) {
-                Identifier normalArmorResource = ((EquipmentLayerRendererAccessor)this.equipmentRenderer).layerTextureLookup().apply(new EquipmentLayerRenderer.LayerTextureKey(layerType, layer));
-                nodeCollector.order(order++).submitModelPart(modelPart, poseStack, RenderTypes.armorCutoutNoCull(normalArmorResource), light, OverlayTexture.NO_OVERLAY, null, k, null);
-                if (hasGlint)
-                    nodeCollector.order(order++).submitModelPart(modelPart, poseStack, RenderTypes.armorEntityGlint(), light, OverlayTexture.NO_OVERLAY, null, k, null);
-                hasGlint = false;
-            }
-        }
-
-        ArmorTrim trim = itemStack.get(DataComponents.TRIM);
-        if (trim != null) {
-            TextureAtlasSprite textureAtlasSprite = ((EquipmentLayerRendererAccessor)equipmentRenderer).trimSpriteLookup()
-                    .apply(new EquipmentLayerRenderer.TrimSpriteKey(trim, layerType, location.get()));
-
-            RenderType renderType = Sheets.armorTrimsSheet(trim.pattern().value().decal());
-            nodeCollector.order(order).submitModelPart(modelPart, poseStack, renderType, light, OverlayTexture.NO_OVERLAY, textureAtlasSprite, -1, null);
-        }
+        Model.Simple partModel = new Model.Simple(modelPart, RenderTypes::armorCutoutNoCull);
+        this.equipmentRenderer.renderLayers(layerType, equippable.assetId().get(), partModel, Unit.INSTANCE, itemStack, poseStack, nodeCollector, light, 0);
     }
 
     @Unique
     protected void figura$setPartVisibility(A bipedModel, EquipmentSlot slot) {
-        bipedModel.setAllVisible(false);
+        bipedModel.root().getAllParts().forEach(part -> part.visible = false);
         switch (slot) {
             case HEAD:
                 bipedModel.head.visible = true;

@@ -6,6 +6,6 @@ import org.figuramc.figura.model.rendering.texture.FiguraRenderTypes;
 
 public class IrisCompat {
     public static void assignPipelinesToIrisPrograms() {
-        IrisApi.getInstance().assignPipeline(FiguraRenderTypes.FiguraRenderPipelines.FIGURA_SOLID, IrisProgram.ENTITIES);
+        // every Figura render type now sits on a vanilla pipeline, which Iris already knows
     }
 }

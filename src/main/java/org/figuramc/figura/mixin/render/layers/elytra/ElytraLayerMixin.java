@@ -1,5 +1,9 @@
 package org.figuramc.figura.mixin.render.layers.elytra;
 
+import net.minecraft.util.Unit;
+
+import net.minecraft.client.model.Model;
+
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -7,7 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.object.equipment.ElytraModel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import org.figuramc.figura.model.rendering.buffer.FiguraBufferSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -155,8 +159,8 @@ public abstract class ElytraLayerMixin<T extends LivingEntity, S extends Humanoi
                 boolean leftWing = figura$Avatar.pivotPartRender(ParentType.LeftElytraPivot, stack -> {
                         stack.pushPose();
                         stack.scale(16, 16, 16);
-                        stack.mulPose(Axis.XP.rotationDegrees(180f));
-                        stack.mulPose(Axis.YP.rotationDegrees(180f));
+                        stack.rotate(Axis.XP.rotationDegrees(180f));
+                        stack.rotate(Axis.YP.rotationDegrees(180f));
                         stack.translate(0.0f, 0.0f, 0.125f);
                         figura$submitElytraPart(elytraModel, state, ((ElytraModelAccessor)elytraModel).getLeftWing(), stack, nodeCollector, light, state.outlineColor, itemStack, playerTexture);
                         stack.popPose();
@@ -172,8 +176,8 @@ public abstract class ElytraLayerMixin<T extends LivingEntity, S extends Humanoi
                 boolean rightWing = figura$Avatar.pivotPartRender(ParentType.RightElytraPivot, stack -> {
                     stack.pushPose();
                     stack.scale(16, 16, 16);
-                    stack.mulPose(Axis.XP.rotationDegrees(180f));
-                    stack.mulPose(Axis.YP.rotationDegrees(180f));
+                    stack.rotate(Axis.XP.rotationDegrees(180f));
+                    stack.rotate(Axis.YP.rotationDegrees(180f));
                     stack.translate(0.0f, 0.0f, 0.125f);
                     figura$submitElytraPart(elytraModel, state, ((ElytraModelAccessor)elytraModel).getRightWing(), stack, nodeCollector, light, state.outlineColor, itemStack, playerTexture);
                     stack.popPose();
@@ -188,54 +192,19 @@ public abstract class ElytraLayerMixin<T extends LivingEntity, S extends Humanoi
     // rewritten to work with mojang's shiny new layer system
     @Unique
     private void figura$submitElytraPart(ElytraModel elytraModel, S state, ModelPart modelPart, PoseStack poseStack, SubmitNodeCollector nodeCollector, int light, int outlineColor, ItemStack itemStack, @Nullable Identifier playerLocation) {
-        boolean hasGlint = itemStack.hasFoil();
-
-        EquipmentClientInfo.LayerType layerType = EquipmentClientInfo.LayerType.WINGS;
         Equippable equippable = itemStack.get(DataComponents.EQUIPPABLE);
-
-        if (equippable == null)
+        if (equippable == null || equippable.assetId().isEmpty())
             return;
 
-        Optional<ResourceKey<EquipmentAsset>> location = equippable.assetId();
-        if (location.isEmpty())
-            return;
-
-        List<EquipmentClientInfo.Layer> list = ((EquipmentLayerRendererAccessor)this.equipmentRenderer).figura$getAssetsManager().get(location.get()).getLayers(layerType);
-
-        int i = itemStack.is(ItemTags.DYEABLE) ? DyedItemColor.getOrDefault(itemStack, -6265536) : -1;
-        int order = 0;
-
-        for(EquipmentClientInfo.Layer layer : list) {
-            int k = EquipmentLayerRendererAccessor.getColorForLayer(layer, i);
-
-            if (k != 0) {
-                Identifier normalArmorResource = layer.usePlayerTexture() && playerLocation != null ? playerLocation : ((EquipmentLayerRendererAccessor)this.equipmentRenderer).layerTextureLookup().apply(new EquipmentLayerRenderer.LayerTextureKey(layerType, layer));
-                ((FiguraSubmitCallBackExtension)(Object)modelPart).figura$addPreRenderingCallback((multiBufferSource, stack) -> {
-                    elytraModel.setupAnim(state);
-                    return true;
-                });
-                nodeCollector.order(order++).submitModelPart(modelPart, poseStack, RenderTypes.armorCutoutNoCull(normalArmorResource), light, OverlayTexture.NO_OVERLAY, null, -1, null);
-                if (hasGlint) {
-                    ((FiguraSubmitCallBackExtension)(Object)modelPart).figura$addPreRenderingCallback((multiBufferSource, stack) -> {
-                        elytraModel.setupAnim(state);
-                        return true;
-                    });
-                    nodeCollector.order(order++).submitModelPart(modelPart, poseStack, RenderTypes.armorEntityGlint(), light, OverlayTexture.NO_OVERLAY, null, -1 , null);
-                }
-                hasGlint = false;
-            }
-        }
-
-        ArmorTrim trim = itemStack.get(DataComponents.TRIM);
-        if (trim != null) {
-            TextureAtlasSprite textureAtlasSprite = ((EquipmentLayerRendererAccessor)equipmentRenderer).trimSpriteLookup()
-                    .apply(new EquipmentLayerRenderer.TrimSpriteKey(trim, layerType, location.get()));
-            RenderType renderType = Sheets.armorTrimsSheet(trim.pattern().value().decal());
-            ((FiguraSubmitCallBackExtension)(Object)modelPart).figura$addPreRenderingCallback((multiBufferSource, stack) -> {
-                elytraModel.setupAnim(state);
-                return true;
-            });
-            nodeCollector.order(order).submitModelPart(modelPart, poseStack, renderType, light, OverlayTexture.NO_OVERLAY, textureAtlasSprite, -1, null);
-        }
+        // the wing is drawn alone, posed by the elytra model each time vanilla draws it
+        Model.Simple partModel = new Model.Simple(modelPart, RenderTypes::armorCutoutNoCull);
+        FiguraSubmitCallBackExtension callbacks = (FiguraSubmitCallBackExtension) partModel;
+        callbacks.figura$setKeepCallbacks(true);
+        callbacks.figura$addPreRenderingCallback((buffer, stack) -> {
+            elytraModel.setupAnim(state);
+            return true;
+        });
+        this.equipmentRenderer.renderLayers(EquipmentClientInfo.LayerType.WINGS, equippable.assetId().get(), partModel, Unit.INSTANCE, itemStack,
+                poseStack, nodeCollector, light, playerLocation, outlineColor, 0);
     }
 }

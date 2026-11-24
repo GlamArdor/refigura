@@ -1,4 +1,5 @@
 package org.figuramc.figura.model.rendertasks;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.StringReader;
@@ -6,10 +7,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
-import net.minecraft.client.renderer.MultiBufferSource;
+import org.figuramc.figura.model.rendering.buffer.FiguraBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
-import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.TagParser;
@@ -47,11 +48,11 @@ public class EntityTask extends RenderTask {
     }
 
     @Override
-    public void render(PoseStack stack, MultiBufferSource buffer, int light, int overlay) {
+    public void render(PoseStack stack, FiguraBufferSource buffer, int light, int overlay) {
         stack.scale(16, 16, 16);
 
-        if (entity != null) {
-            assert Minecraft.getInstance().level != null;
+        SubmitNodeCollector collector = buffer.collector();
+        if (entity != null && collector != null && Minecraft.getInstance().level != null) {
             entity.tickCount = (int) (Minecraft.getInstance().level.getGameTime() - ticksSinceEntity);
             EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
             Minecraft minecraft = Minecraft.getInstance();
@@ -61,16 +62,11 @@ public class EntityTask extends RenderTask {
             LivingEntityRendererAccessor.overrideOverlay = OptionalInt.of(this.customization.overlay != null ? this.customization.overlay : overlay);
             float tickDelta = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
             try {
-                CameraRenderState cameraRenderState = new CameraRenderState();
-                cameraRenderState.initialized = minecraft.gameRenderer.getMainCamera().isInitialized();
-                cameraRenderState.pos = minecraft.gameRenderer.getMainCamera().position();
-                cameraRenderState.blockPos = minecraft.gameRenderer.getMainCamera().blockPosition();
-                cameraRenderState.entityPos = minecraft.gameRenderer.getMainCamera().entity().getPosition(tickDelta);
-                cameraRenderState.orientation = new Quaternionf(minecraft.gameRenderer.getMainCamera().rotation());
+                CameraRenderState cameraRenderState = minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
 
                 EntityRenderState state = dispatcher.extractEntity(entity, tickDelta);
                 state.lightCoords = this.customization.light != null ? this.customization.light : light;
-                dispatcher.submit(state, cameraRenderState, 0, 0, 0, stack, minecraft.gameRenderer.getSubmitNodeStorage());
+                dispatcher.submit(state, cameraRenderState, 0, 0, 0, stack, collector);
             }
             finally {
                 LivingEntityRendererAccessor.overrideOverlay = prev;
@@ -128,7 +124,7 @@ public class EntityTask extends RenderTask {
             }
 
             assert Minecraft.getInstance().level != null;
-            entity = EntityType.loadEntityRecursive(finalNbt, Minecraft.getInstance().level, EntitySpawnReason.SPAWN_ITEM_USE, EntityProcessor.NOP);
+            entity = EntityType.loadEntityRecursive(finalNbt, Minecraft.getInstance().level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.SPAWN_ITEM_USE, true), EntityProcessor.NOP);
             if (entity == null) {
                 throw new LuaError("Could not create entity");
             }

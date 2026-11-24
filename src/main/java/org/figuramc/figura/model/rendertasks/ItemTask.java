@@ -1,14 +1,15 @@
 package org.figuramc.figura.model.rendertasks;
+import org.figuramc.figura.ducks.FiguraItemStackRenderStateExtension;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import org.figuramc.figura.model.rendering.buffer.FiguraBufferSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.figuramc.figura.avatar.Avatar;
-import org.figuramc.figura.ducks.FiguraItemRendererExtension;
 import org.figuramc.figura.lua.LuaNotNil;
 import org.figuramc.figura.lua.LuaWhitelist;
 import org.figuramc.figura.lua.api.world.ItemStackAPI;
@@ -40,7 +41,7 @@ public class ItemTask extends RenderTask {
     }
 
     @Override
-    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay) {
+    public void render(PoseStack poseStack, FiguraBufferSource buffer, int light, int overlay) {
         poseStack.scale(-16, 16, -16);
 
         LivingEntity entity = owner.renderer.entity instanceof LivingEntity living ? living : null;
@@ -49,9 +50,17 @@ public class ItemTask extends RenderTask {
         int seed = entity != null ? entity.getId() + displayMode.ordinal() : 0;
         RenderUtils.renderStatic(
                 entity, item, displayMode,
-                poseStack,
+                poseStack, buffer.collector(),
                 newLight, newOverlay
         );
+    }
+
+    private static final ItemStackRenderState SCRATCH = new ItemStackRenderState();
+
+    private static int modelComplexity(ItemStack stack) {
+        Minecraft.getInstance().getItemModelResolver().updateForTopItem(SCRATCH, stack, ItemDisplayContext.NONE, WorldAPI.getCurrentWorld(), null, 1);
+        var quads = ((FiguraItemStackRenderStateExtension) SCRATCH).figura$getQuads();
+        return quads != null && !quads.isEmpty() ? quads.size() : 20;
     }
 
     @Override
@@ -84,9 +93,7 @@ public class ItemTask extends RenderTask {
     )
     public ItemTask setItem(Object item) {
         this.item = LuaUtils.parseItemStack("item", item);
-        Minecraft client = Minecraft.getInstance();
-        RandomSource random = client.level != null ? client.level.random : RandomSource.create();
-        cachedComplexity = ((FiguraItemRendererExtension)client.getItemRenderer()).figura$getModelComplexity(this.item, random);
+        cachedComplexity = modelComplexity(this.item);
         return this;
     }
 

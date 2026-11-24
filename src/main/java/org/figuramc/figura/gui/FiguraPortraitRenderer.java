@@ -1,42 +1,55 @@
 package org.figuramc.figura.gui;
 
 import com.mojang.blaze3d.ProjectionType;
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.*;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
-import net.minecraft.client.gui.render.state.BlitRenderState;
-import net.minecraft.client.gui.render.state.GuiRenderState;
-import net.minecraft.client.renderer.CachedOrthoProjectionMatrixBuffer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.gui.widgets.permissions.PlayerPermPackElement;
-import org.figuramc.figura.utils.ui.UIHelper;
+import org.figuramc.figura.model.rendering.buffer.RecordingBufferSource;
 
-import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
 
+/**
+ * Avatar heads in the GUI (tab list, wardrobe, permissions). Vanilla's picture-in-picture renderer owns a single
+ * texture, but one frame can show dozens of portraits, so every avatar gets its own target here. Targets of
+ * avatars that were not drawn for a while are released.
+ */
 public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortraitRenderState> {
 
-    private final CachedOrthoProjectionMatrixBuffer avatarProjectionMatrixBuffer = new CachedOrthoProjectionMatrixBuffer(
-            "Portrait-PIP - " + this.getClass().getSimpleName(), -1000.0F, 1000.0F, true
-    );
-    Map<Avatar, TextureEntry> avatarToTexture = new HashMap<>();
-    private boolean renderSkin;
-    public FiguraPortraitRenderer(MultiBufferSource.BufferSource bufferSource) {
-        super(bufferSource);
-    }
+    private static final long RELEASE_AFTER_MS = 10_000;
+
+    private final Projection projection = new Projection();
+    private final ProjectionMatrixBuffer projectionMatrixBuffer = new ProjectionMatrixBuffer("Figura portrait");
+    private final SubmitNodeStorage storage = new SubmitNodeStorage();
+    private final RecordingBufferSource recorder = new RecordingBufferSource();
+    private final Map<Avatar, Target> targets = new IdentityHashMap<>();
+    private long lastSweep;
 
     @Override
     public Class<FiguraPortraitRenderState> getRenderStateClass() {
@@ -44,167 +57,94 @@ public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortr
     }
 
     @Override
-    protected void renderToTexture(FiguraPortraitRenderState portraitState, PoseStack poseStack) {
-        Minecraft.getInstance().gameRenderer.getLighting().setupFor(Lighting.Entry.ITEMS_FLAT);
-
-        Avatar avatar = portraitState.avatar();
-        if (avatar != null) {
-            renderSkin = !avatar.renderHeadForPortrait(this.bufferSource, poseStack, LightTexture.FULL_BRIGHT, portraitState.modelScale(), portraitState.upsideDown());
-        } else {
-            renderSkin = true;
-        }
-    }
-
-    @Override
-    public void prepare(FiguraPortraitRenderState pictureInPictureRenderState, GuiRenderState guiRenderState, int i) {
-        int j = (pictureInPictureRenderState.x1() - pictureInPictureRenderState.x0()) * i;
-        int k = (pictureInPictureRenderState.y1() - pictureInPictureRenderState.y0()) * i;
-        if (pictureInPictureRenderState.avatar() != null) {
-            prepareTexturesAndProjectionForAvatar(pictureInPictureRenderState.avatar(), j, k);
-            TextureEntry textureEntry = avatarToTexture.get(pictureInPictureRenderState.avatar());
-            RenderSystem.outputColorTextureOverride = textureEntry.textureView;
-            RenderSystem.outputDepthTextureOverride = textureEntry.depthTextureView;
-            PoseStack poseStack = new PoseStack();
-            poseStack.translate(j / 2.0F, this.getTranslateY(k, i), 0.0F);
-            float f = i * pictureInPictureRenderState.scale();
-            poseStack.scale(f, f, -f);
-            this.renderToTexture(pictureInPictureRenderState, poseStack);
-            this.bufferSource.endBatch();
-            RenderSystem.outputColorTextureOverride = null;
-            RenderSystem.outputDepthTextureOverride = null;
-            this.blitTexture(pictureInPictureRenderState, guiRenderState);
-        }
-        else
-            super.prepare(pictureInPictureRenderState, guiRenderState, i);
-    }
-
-    private void prepareTexturesAndProjectionForAvatar(Avatar avatar, int i, int j) {
-        if (avatar == null)
-            return;
-
-        TextureEntry entry = avatarToTexture.computeIfAbsent(avatar, k -> new TextureEntry());
-
-        boolean bl = entry.texture == null || entry.texture.getWidth(0) != i || entry.texture.getHeight(0) != j;
-        if (entry.texture != null && bl) {
-            entry.texture.close();
-            entry.texture = null;
-            entry.textureView.close();
-            entry.textureView = null;
-            entry.depthTexture.close();
-            entry.depthTexture = null;
-            entry.depthTextureView.close();
-            entry.sampler.close();
-            entry.sampler = null;
-        }
-
-        GpuDevice gpuDevice = RenderSystem.getDevice();
-        if (entry.texture == null) {
-            entry.texture = gpuDevice.createTexture(() -> "UI " + this.getTextureLabel() + " texture " + avatar.name, 12, TextureFormat.RGBA8, i, j, 1, 1);
-            entry.textureView = gpuDevice.createTextureView(entry.texture);
-            entry.depthTexture = gpuDevice.createTexture(() -> "UI " + this.getTextureLabel() + " depth texture " + avatar.name, 8, TextureFormat.DEPTH32, i, j, 1, 1);
-            entry.depthTextureView = gpuDevice.createTextureView(entry.depthTexture);
-            entry.sampler = gpuDevice.createSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.NEAREST, FilterMode.NEAREST, 1, OptionalDouble.empty());
-        }
-
-        gpuDevice.createCommandEncoder().clearColorAndDepthTextures(entry.texture, 0, entry.depthTexture, 1.0);
-        RenderSystem.setProjectionMatrix(this.avatarProjectionMatrixBuffer.getBuffer(i, j), ProjectionType.ORTHOGRAPHIC);
-    }
-
-    @Override
-    protected void blitTexture(FiguraPortraitRenderState pictureInPictureRenderState, GuiRenderState guiRenderState) {
-        if (!renderSkin){
-            TextureEntry entry = avatarToTexture.get(pictureInPictureRenderState.avatar());
-
-            guiRenderState.submitBlitToCurrentLayer(
-                    new BlitRenderState(
-                            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-                            TextureSetup.singleTexture(entry.textureView, entry.sampler),
-                            pictureInPictureRenderState.pose(),
-                            pictureInPictureRenderState.x0(),
-                            pictureInPictureRenderState.y0(),
-                            pictureInPictureRenderState.x1(),
-                            pictureInPictureRenderState.y1(),
-                            0.0F,
-                            1.0F,
-                            1.0F,
-                            0.0F,
-                            -1,
-                            pictureInPictureRenderState.scissorArea(),
-                            null
-                    )
-            );
+    public void prepare(FiguraPortraitRenderState state, GuiRenderState guiRenderState, FeatureRenderDispatcher dispatcher, int guiScale) {
+        tickFrame();
+        Avatar avatar = state.avatar();
+        if (avatar == null) {
+            blitFallback(state, guiRenderState);
             return;
         }
 
-        if (pictureInPictureRenderState.fallbackSkin() != null) {
-            Identifier texture = pictureInPictureRenderState.fallbackSkin();
-            // render skin
-            UIHelper.enableBlend();
-            GpuTextureView gpuTextureView = Minecraft.getInstance().getTextureManager().getTexture(texture).getTextureView();
-            GpuSampler sampler = Minecraft.getInstance().getTextureManager().getTexture(texture).getSampler();
+        int width = Math.max(1, (state.x1() - state.x0()) * guiScale);
+        int height = Math.max(1, (state.y1() - state.y0()) * guiScale);
+        Target target = targets.computeIfAbsent(avatar, a -> new Target());
+        target.lastUsed = System.currentTimeMillis();
+        target.ensure(width, height, avatar.name);
 
-            guiRenderState.submitBlitToCurrentLayer(
-                    new BlitRenderState(
-                            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-                            TextureSetup.singleTexture(gpuTextureView, sampler),
-                            pictureInPictureRenderState.pose(),
-                            pictureInPictureRenderState.x0(),
-                            pictureInPictureRenderState.y0(),
-                            pictureInPictureRenderState.x1(),
-                            pictureInPictureRenderState.y1(),
-                            8/64F,
-                            16/64.0F,
-                            8/64F,
-                            16/64.0F,
-                            -1,
-                            pictureInPictureRenderState.scissorArea(),
-                            null
-                    )
-            );
+        GpuDevice device = RenderSystem.getDevice();
+        device.createCommandEncoder().clearColorAndDepthTextures(target.texture, GuiRenderer.CLEAR_COLOR, target.depth, 0.0);
+        projection.setupOrtho(-1000f, 1000f, width, height, true);
+        RenderSystem.setProjectionMatrix(projectionMatrixBuffer.getBuffer(projection), ProjectionType.ORTHOGRAPHIC);
 
-            // hat
-            GlStateManager._enableBlend();
-            guiRenderState.submitBlitToCurrentLayer(
-                    new BlitRenderState(
-                            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-                            TextureSetup.singleTexture(gpuTextureView, sampler),
-                            pictureInPictureRenderState.pose(),
-                            pictureInPictureRenderState.x0(),
-                            pictureInPictureRenderState.y0(),
-                            pictureInPictureRenderState.x1(),
-                            pictureInPictureRenderState.y1(),
-                            40/64F,
-                            48/64.0F,
-                            8/64F,
-                            16/64.0F,
-                            -1,
-                            pictureInPictureRenderState.scissorArea(),
-                            null
-                    )
-            );
-            GlStateManager._disableBlend();
-        } else {
-            GpuTextureView gpuTextureView = Minecraft.getInstance().getTextureManager().getTexture(PlayerPermPackElement.UNKNOWN).getTextureView();
-            GpuSampler sampler = Minecraft.getInstance().getTextureManager().getTexture(PlayerPermPackElement.UNKNOWN).getSampler();
-            guiRenderState.submitBlitToCurrentLayer(
-                    new BlitRenderState(
-                            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
-                            TextureSetup.singleTexture(gpuTextureView, sampler),
-                            pictureInPictureRenderState.pose(),
-                            pictureInPictureRenderState.x0(),
-                            pictureInPictureRenderState.y0(),
-                            pictureInPictureRenderState.x1(),
-                            pictureInPictureRenderState.y1(),
-                            0,
-                            1,
-                            0,
-                            1,
-                            -1,
-                            pictureInPictureRenderState.scissorArea(),
-                            null
-                    )
-            );
+        Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
+        PoseStack poseStack = new PoseStack();
+        poseStack.translate(width / 2f, height, 0f);
+        float scale = guiScale * state.scale();
+        poseStack.scale(scale, scale, -scale);
+
+        recorder.reset();
+        recorder.withCollector(storage);
+        boolean drew = avatar.renderHeadForPortrait(recorder, poseStack, LightCoordsUtil.FULL_BRIGHT, state.modelScale(), state.upsideDown());
+        if (!drew || recorder.isEmpty()) {
+            blitFallback(state, guiRenderState);
+            return;
         }
+        recorder.submitTo(storage);
+
+        try (FeatureRenderDispatcher.PreparedFrame prepared = dispatcher.prepareFrame(storage);
+             RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Figura portrait", target.view, Optional.empty(), target.depthView, OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            FeatureRenderDispatcher.renderAllFeatures(pass, prepared);
+        }
+
+        guiRenderState.addBlitToCurrentLayer(new BlitRenderState(
+                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                TextureSetup.singleTexture(target.view, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
+                state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
+                0f, 1f, 1f, 0f, -1, state.scissorArea(), null));
+    }
+
+    @Override
+    protected void renderToTexture(FiguraPortraitRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        // everything happens in prepare, which manages one target per avatar
+    }
+
+    private void tickFrame() {
+        long now = System.currentTimeMillis();
+        if (now - lastSweep < 1000)
+            return;
+        lastSweep = now;
+        Iterator<Map.Entry<Avatar, Target>> it = targets.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Avatar, Target> entry = it.next();
+            if (now - entry.getValue().lastUsed > RELEASE_AFTER_MS) {
+                entry.getValue().close();
+                it.remove();
+            }
+        }
+    }
+
+    private void blitFallback(FiguraPortraitRenderState state, GuiRenderState guiRenderState) {
+        Identifier skin = state.fallbackSkin();
+        Identifier texture = skin != null ? skin : PlayerPermPackElement.UNKNOWN;
+        var abstractTexture = Minecraft.getInstance().getTextureManager().getTexture(texture);
+        GpuTextureView view = abstractTexture.getTextureView();
+        GpuSampler sampler = abstractTexture.getSampler();
+        if (skin != null) {
+            // face, then the hat layer on top
+            blit(guiRenderState, state, view, sampler, 8 / 64f, 16 / 64f, 8 / 64f, 16 / 64f);
+            blit(guiRenderState, state, view, sampler, 40 / 64f, 48 / 64f, 8 / 64f, 16 / 64f);
+        } else {
+            blit(guiRenderState, state, view, sampler, 0, 1, 0, 1);
+        }
+    }
+
+    private static void blit(GuiRenderState gui, FiguraPortraitRenderState state, GpuTextureView view, GpuSampler sampler, float u0, float u1, float v0, float v1) {
+        gui.addBlitToCurrentLayer(new BlitRenderState(
+                RenderPipelines.GUI_TEXTURED,
+                TextureSetup.singleTexture(view, sampler),
+                state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
+                u0, u1, v0, v1, -1, state.scissorArea(), null));
     }
 
     @Override
@@ -215,48 +155,34 @@ public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortr
     @Override
     public void close() {
         super.close();
-        for (Map.Entry<Avatar, TextureEntry> entry : avatarToTexture.entrySet()) {
-            entry.getValue().texture.close();
-            entry.getValue().textureView.close();
-            entry.getValue().depthTexture.close();
-            entry.getValue().depthTextureView.close();
-        }
-        avatarProjectionMatrixBuffer.close();
+        targets.values().forEach(Target::close);
+        targets.clear();
+        projectionMatrixBuffer.close();
     }
 
-    private static final class TextureEntry {
-        private GpuTexture texture;
-        private GpuTextureView textureView;
-        private GpuTexture depthTexture;
-        private GpuTextureView depthTextureView;
-        private GpuSampler sampler;
+    private static final class Target {
+        GpuTexture texture, depth;
+        GpuTextureView view, depthView;
+        long lastUsed;
 
-        @Override
-        public boolean equals(Object obj) {
-            if (obj == this) return true;
-            if (obj == null || obj.getClass() != this.getClass()) return false;
-            var that = (TextureEntry) obj;
-            return Objects.equals(this.texture, that.texture) &&
-                    Objects.equals(this.textureView, that.textureView) &&
-                    Objects.equals(this.depthTexture, that.depthTexture) &&
-                    Objects.equals(this.depthTextureView, that.depthTextureView);
+        void ensure(int width, int height, String name) {
+            if (texture != null && texture.getWidth(0) == width && texture.getHeight(0) == height)
+                return;
+            close();
+            GpuDevice device = RenderSystem.getDevice();
+            texture = device.createTexture(() -> "Figura portrait " + name, 13, GpuFormat.RGBA8_UNORM, width, height, 1, 1);
+            view = device.createTextureView(texture);
+            depth = device.createTexture(() -> "Figura portrait depth " + name, 9, GpuFormat.D32_FLOAT, width, height, 1, 1);
+            depthView = device.createTextureView(depth);
         }
 
-        @Override
-        public int hashCode() {
-            return Objects.hash(texture, textureView, depthTexture, depthTextureView);
+        void close() {
+            if (view != null) view.close();
+            if (texture != null) texture.close();
+            if (depthView != null) depthView.close();
+            if (depth != null) depth.close();
+            view = depthView = null;
+            texture = depth = null;
         }
-
-        @Override
-        public String toString() {
-            return "TextureEntry[" +
-                    "texture=" + texture + ", " +
-                    "textureView=" + textureView + ", " +
-                    "depthTexture=" + depthTexture + ", " +
-                    "depthTextureView=" + depthTextureView + ']';
-        }
-
-
     }
-
 }
