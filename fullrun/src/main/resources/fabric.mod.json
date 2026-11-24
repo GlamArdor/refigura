@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "figura_fullrun",
+	"version": "1.0.0",
+	"name": "Figura full profile check",
+	"environment": "client",
+	"entrypoints": { "client": [ "fullrun.FiguraFullRun" ] },
+	"depends": { "fabricloader": "*", "figura": "*" }
+}

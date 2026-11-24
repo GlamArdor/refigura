@@ -76,5 +76,6 @@
   "recommends": {
     "voicechat": "*",
     "player_animation_library": "*"
-  }
+  },
+  "accessWidener": "figura.accesswidener"
 }
