@@ -1,0 +1,79 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = "${project.figura_version}+26.3-unified.${project.fork_version}"
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	maven { url = 'https://jitpack.io' }
+	maven {
+		url = "https://api.modrinth.com/maven"
+		content { includeGroup "maven.modrinth" }
+	}
+	maven {
+		name = 'Henkelmax'
+		url = 'https://maven.maxhenkel.de/repository/public'
+	}
+}
+
+def contik = { String name -> files("${project.contik_mods}/${name}") }
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
+	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura"))
+	include(implementation("com.neovisionaries:nv-websocket-client:${project.nv_websocket}"))
+
+	// Optional integrations: only compiled against, the player brings the mods.
+	compileOnly contik("iris-fabric-1.11.7+mc26.3.jar")
+	compileOnly contik("sodium-fabric-0.9.2+mc26.3.jar")
+	compileOnly contik("ImmediatelyFast-Fabric-1.17.1+26.3.jar")
+	compileOnly contik("modmenu-21.0.1.jar")
+	compileOnly contik("emotecraft-for-MC26.3-3.5.0-b.build.179.jar")
+	compileOnly contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
+	compileOnly "de.maxhenkel.voicechat:voicechat-api:2.6.20"
+}
+
+processResources {
+	def props = [version: project.version, java_version: 25, minecraft_version: project.minecraft_version,
+				 assets_version: project.assets_version]
+	inputs.properties props
+	filesMatching("fabric.mod.json") {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = 'UTF-8'
+	it.options.compilerArgs += ['-Xmaxerrs', '3000']
+}
+
+java {
+	withSourcesJar()
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/figura.accesswidener")
+	runs {
+		configureEach {
+			vmArg "-Dmixin.debug.export=true"
+		}
+	}
+}
+
+jar {
+	from("LICENSE.md") { rename { "FIGURA_${it}" } }
+}
