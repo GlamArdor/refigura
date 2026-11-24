@@ -1,0 +1,148 @@
+package org.figuramc.figura.test;
+
+import com.mojang.authlib.GameProfile;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import org.figuramc.figura.avatar.Avatar;
+import org.figuramc.figura.avatar.AvatarManager;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+/**
+ * Loads avatars from the 1.21.8 profile into a flat world on 26.3: the player's own avatar folder through the
+ * local loader (Blockbench models, scripts), and avatars of other players from the download cache, worn by fake
+ * players standing in front of the camera. Checks that they load and run, takes screenshots, measures frame rate.
+ */
+public final class FiguraGameTest implements FabricClientGameTest {
+	private static final Path SOURCE = Path.of(System.getProperty("figuratest.source", "."));
+	private static final int COUNT = Integer.getInteger("figuratest.count", 24);
+
+	@Override
+	public void runTest(ClientGameTestContext ctx) {
+		TestLog log = new TestLog("Figura 26.3");
+		log.startup(ctx);
+		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+			sp.getConnection().waitForChunksRender();
+			sp.getServer().runCommand("time set noon");
+			sp.getServer().runCommand("gamerule doDaylightCycle false");
+			sp.getServer().runCommand("tp @a 0.5 -60 0.5 0 0");
+			// measure real work: no frame cap, no vsync, no slowdown for an unfocused window
+			ctx.runOnClient(mc -> {
+				mc.options.framerateLimit().set(260);
+				mc.options.enableVsync().set(false);
+				mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
+			});
+			ctx.waitTicks(40);
+			double baseFps = fps(ctx, 3000);
+			log.info(String.format(Locale.ROOT, "fps without avatars: %.0f", baseFps));
+
+			// the player's own avatar, compiled from its folder
+			Path own = SOURCE.resolve("avatars").resolve(System.getProperty("figuratest.own", "Пупик в чёрном пальто"));
+			if (Files.isDirectory(own)) {
+				ctx.runOnClient(mc -> AvatarManager.loadLocalAvatar(own));
+				ctx.waitFor(mc -> {
+					Avatar a = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+					return a != null && a.loaded;
+				}, 1200);
+				Avatar mine = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(mc.player.getUUID()));
+				log.check("own avatar loads from folder: " + own.getFileName(), mine != null && mine.nbt != null && mine.renderer != null);
+				if (mine != null)
+					log.check("own avatar script runs without error" + (mine.errorText != null ? ": " + mine.errorText.getString() : ""), !mine.scriptError);
+			} else {
+				log.info("own avatar folder not found: " + own);
+			}
+
+			// avatars of other players from the download cache
+			List<Path> cached = new ArrayList<>();
+			try (Stream<Path> files = Files.list(SOURCE.resolve("cache").resolve("avatars"))) {
+				files.filter(p -> p.toString().endsWith(".nbt")).sorted().limit(COUNT).forEach(cached::add);
+			} catch (Exception e) {
+				log.fail("cache not readable: " + e);
+			}
+			List<UUID> ids = new ArrayList<>();
+			for (int i = 0; i < cached.size(); i++) {
+				Path file = cached.get(i);
+				UUID id = UUID.nameUUIDFromBytes(("figura-test-" + i).getBytes());
+				ids.add(id);
+				int index = i;
+				ctx.runOnClient(mc -> {
+					try {
+						CompoundTag nbt = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+						RemotePlayer player = new RemotePlayer(mc.level, new GameProfile(id, "Tester" + index));
+						player.setId(800000 + index);
+						int row = index / 8, col = index % 8;
+						player.snapTo(-7 + col * 2 + 0.5, -60, 5.5 + row * 2.5, 180, 0);
+						player.yBodyRot = player.yBodyRotO = 180;
+						player.yHeadRot = player.yHeadRotO = 180;
+						mc.level.addEntity(player);
+						// the trust a friend on the server would get; the default level stops heavy scripts
+						org.figuramc.figura.permissions.PermissionManager.setDefaultFor(id, org.figuramc.figura.permissions.Permissions.Category.MAX);
+						AvatarManager.setAvatarNoFetch(id, nbt);
+					} catch (Exception e) {
+						throw new RuntimeException(file.getFileName().toString(), e);
+					}
+				});
+			}
+			ctx.waitFor(mc -> ids.stream().allMatch(id -> {
+				Avatar a = AvatarManager.getLoadedAvatar(id);
+				return a != null && a.loaded;
+			}), 2400);
+			ctx.waitTicks(60); // init + a few ticks of every script
+
+			int ok = 0;
+			for (int i = 0; i < ids.size(); i++) {
+				UUID id = ids.get(i);
+				Avatar a = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(id));
+				String name = cached.get(i).getFileName().toString().substring(0, 12);
+				if (a == null || a.nbt == null || a.renderer == null) {
+					log.fail("avatar " + name + " did not load");
+				} else if (a.scriptError) {
+					log.fail("avatar " + name + " (" + a.name + ") script error: " + (a.errorText == null ? "?" : a.errorText.getString()));
+				} else {
+					ok++;
+					log.info("avatar " + name + " (" + a.name + ") ok, complexity " + a.complexity.pre);
+				}
+			}
+			log.check(ok + " of " + ids.size() + " cached avatars load and run", ok == ids.size());
+
+			ctx.takeScreenshot("figura-crowd");
+			double crowdFps = fps(ctx, 5000);
+			log.info(String.format(Locale.ROOT, "fps with %d avatars in view: %.0f", ids.size(), crowdFps));
+
+			// the crowd steps back for a look at the player's own avatar from the front
+			ctx.runOnClient(mc -> {
+				for (int i = 0; i < ids.size(); i++) {
+					net.minecraft.world.entity.Entity e = mc.level.getEntity(800000 + i);
+					if (e != null) e.snapTo(e.getX(), -60, e.getZ() + 30, 180, 0);
+				}
+				mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+			});
+			ctx.waitTicks(20);
+			ctx.takeScreenshot("figura-self");
+			ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+			ctx.waitTicks(10);
+		}
+		log.finish();
+	}
+
+	/** Average frame rate over a stretch of wall-clock time, from the frame counter in GameRenderer.render. */
+	private static double fps(ClientGameTestContext ctx, long millis) {
+		long until = System.currentTimeMillis() + millis;
+		long startFrames = org.figuramc.figura.FiguraMod.frames;
+		long start = System.nanoTime();
+		ctx.waitFor(mc -> System.currentTimeMillis() > until, 1_000_000);
+		return (org.figuramc.figura.FiguraMod.frames - startFrames) / ((System.nanoTime() - start) / 1e9);
+	}
+}

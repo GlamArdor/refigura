@@ -22,12 +22,12 @@ public class SuggestionsListMixin implements SuggestionsListAccessor {
     @Unique private boolean figuraList;
     @Unique private static GuiGraphicsExtractor gui;
 
-    @Inject(at = @At("HEAD"), method = "render")
+    @Inject(at = @At("HEAD"), method = "extractRenderState")
     private void onRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
         gui = graphics;
     }
 
-    @ModifyArg(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"), index = 2)
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"), index = 2)
     private int voidTextDraw(Font font, String text, int x, int y, int color) {
         if (!figuraList || gui == null)
             return x;
@@ -47,7 +47,6 @@ public class SuggestionsListMixin implements SuggestionsListAccessor {
     }
 
     @Override
-    @Intrinsic
     public void figura$setFiguraList(boolean bool) {
         figuraList = bool;
         if (bool) this.rect.setWidth(this.rect.getWidth() + 8 + Minecraft.getInstance().font.width(" "));

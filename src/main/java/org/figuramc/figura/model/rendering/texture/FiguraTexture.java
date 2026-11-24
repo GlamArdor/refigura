@@ -54,6 +54,9 @@ public class FiguraTexture extends SimpleTexture {
      * The ID of the texture, used to register to Minecraft.
      */
     private boolean registered = false;
+    /** Set while vanilla closes all textures (see TextureManagerMixin). */
+    public static boolean managerClosing;
+
     private boolean dirty = true;
     private boolean modified = false;
     private final String name;
@@ -102,7 +105,9 @@ public class FiguraTexture extends SimpleTexture {
 
     @Override
     public @NotNull TextureContents loadContents(ResourceManager resourceManager) throws IOException {
-        return new TextureContents(copy(), new TextureMetadataSection(false, false, MipmapStrategy.AUTO, 0));
+        // a reload can reach a texture whose avatar was just cleaned; an empty image beats failing the whole reload
+        NativeImage image = isClosed || nativeImageTexture == null ? new NativeImage(1, 1, true) : copy();
+        return new TextureContents(image, new TextureMetadataSection(false, false, MipmapStrategy.AUTO, 0));
     }
 
     @Override
@@ -128,7 +133,8 @@ public class FiguraTexture extends SimpleTexture {
             backup.close();
 
         super.close();
-        ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation());
+        if (!managerClosing)
+            ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation(), this);
     }
 
     public void uploadIfDirty(boolean clamp, boolean blur) {

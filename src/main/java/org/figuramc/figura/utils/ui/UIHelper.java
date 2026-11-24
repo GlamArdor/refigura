@@ -63,7 +63,6 @@ import org.figuramc.figura.math.vector.FiguraVec4;
 import org.figuramc.figura.mixin.font.FontAccessor;
 import org.figuramc.figura.mixin.font.FontSet$SourceAccessor;
 import org.figuramc.figura.mixin.gui.GuiGraphicsAccessor;
-import org.figuramc.figura.mixin.gui.GuiRendererAccessor;
 import org.figuramc.figura.model.rendering.EntityRenderMode;
 import org.figuramc.figura.utils.FiguraIdentifier;
 import org.figuramc.figura.utils.RenderUtils;

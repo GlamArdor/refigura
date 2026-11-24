@@ -39,8 +39,9 @@ public abstract class SkullBlockRendererMixin implements BlockEntityRenderer<Sku
     @Unique
     private static SkullBlockRenderState block;
 
+    // every caller has already moved the pose stack to the skull's place, rotation and mirror (26.x)
     @Inject(at = @At("HEAD"), method = "submitSkull", cancellable = true)
-    private static void renderSkull(Direction direction, float yaw, float animationProgress, PoseStack stack, SubmitNodeCollector submitNodeCollector, int light, SkullModelBase model, RenderType renderLayer, int outlineColor, ModelFeatureRenderer.CrumblingOverlay crumblingOverlay, CallbackInfo ci) {
+    private static void renderSkull(float animationProgress, PoseStack stack, SubmitNodeCollector submitNodeCollector, int light, SkullModelBase model, RenderType renderLayer, int outlineColor, ModelFeatureRenderer.CrumblingOverlay crumblingOverlay, CallbackInfo ci) {
         Avatar localAvatar = SkullBlockRendererHelper.getAvatar();
         SkullBlockRendererHelper.setAvatar(null);
 
@@ -66,7 +67,7 @@ public abstract class SkullBlockRendererMixin implements BlockEntityRenderer<Sku
         // the Figura pass runs before the vanilla model pass, so this flag is ready by then
         java.util.concurrent.atomic.AtomicBoolean figuraHandled = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-        ((NodeCollectorExtension) submitNodeCollector).submitFiguraModel(localAvatar, null, (av, state, bufferSource) -> {
+        org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter.submit(submitNodeCollector, localAvatar, null, (av, state, bufferSource) -> {
             FiguraMod.pushProfiler(FiguraMod.MOD_ID);
             FiguraMod.pushProfiler(localAvatar);
             FiguraMod.pushProfiler("skullRender");
@@ -85,7 +86,7 @@ public abstract class SkullBlockRendererMixin implements BlockEntityRenderer<Sku
 
                 // render skull :3
                 FiguraMod.popPushProfiler("render");
-                boolean rendered = localAvatar.skullRender(copy, bufferSource, light, direction, yaw);
+                boolean rendered = localAvatar.skullRender(copy, bufferSource, light);
 
                 figuraHandled.set(cancelled || rendered);
             } finally {
@@ -94,8 +95,9 @@ public abstract class SkullBlockRendererMixin implements BlockEntityRenderer<Sku
             return null;
         });
 
-        // vanilla model is dropped only when Figura took over
-        ((FiguraSubmitCallBackExtension) model).figura$addPreRenderingCallback((bufferSource, poseStack) -> !figuraHandled.get());
+        // the avatar was drawn right away, so vanilla's skull can simply be skipped
+        if (figuraHandled.get())
+            ci.cancel();
     }
 
     @Inject(at = @At("HEAD"), method = "extractRenderState(Lnet/minecraft/world/level/block/entity/SkullBlockEntity;Lnet/minecraft/client/renderer/blockentity/state/SkullBlockRenderState;FLnet/minecraft/world/phys/Vec3;Lnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V")
@@ -106,7 +108,7 @@ public abstract class SkullBlockRendererMixin implements BlockEntityRenderer<Sku
         }
     }
 
-    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/blockentity/SkullBlockRenderer;submitSkull(Lnet/minecraft/core/Direction;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/model/object/skull/SkullModelBase;Lnet/minecraft/client/renderer/rendertype/RenderType;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"), method = "submit(Lnet/minecraft/client/renderer/blockentity/state/SkullBlockRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V")
+    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/blockentity/SkullBlockRenderer;submitSkull(FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/client/model/object/skull/SkullModelBase;Lnet/minecraft/client/renderer/rendertype/RenderType;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"), method = "submit(Lnet/minecraft/client/renderer/blockentity/state/SkullBlockRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
     public void render(SkullBlockRenderState skullBlockRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
         Avatar av = ((SkullBlockRenderStateExtension) skullBlockRenderState).figura$getAvatar();
         SkullBlockRendererHelper.setAvatar(av);

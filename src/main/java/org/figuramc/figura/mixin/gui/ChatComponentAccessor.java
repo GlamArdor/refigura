@@ -11,7 +11,6 @@ import java.util.List;
 @Mixin(ChatComponent.class)
 public interface ChatComponentAccessor {
 
-    @Intrinsic
     @Accessor("allMessages")
     List<GuiMessage> getAllMessages();
 }

@@ -11,7 +11,6 @@ import java.util.Map;
 
 @Mixin(TextureManager.class)
 public interface TextureManagerAccessor {
-    @Intrinsic
     @Accessor("byPath")
     Map<Identifier, AbstractTexture> getByPath();
 }

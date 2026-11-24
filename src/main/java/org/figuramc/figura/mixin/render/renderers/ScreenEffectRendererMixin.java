@@ -21,8 +21,8 @@ public class ScreenEffectRendererMixin {
     @Unique
     private static Avatar avatar;
 
-    @Inject(method = "renderFire", at = @At("HEAD"), cancellable = true)
-    private static void submitFire(PoseStack poseStack, FiguraBufferSource multiBufferSource, TextureAtlasSprite textureAtlasSprite, CallbackInfo ci) {
+    @Inject(method = "submitFire", at = @At("HEAD"), cancellable = true)
+    private static void submitFire(PoseStack poseStack, net.minecraft.client.renderer.SubmitNodeCollector collector, TextureAtlasSprite textureAtlasSprite, CallbackInfo ci) {
         Avatar a = AvatarManager.getAvatar(Minecraft.getInstance().getCameraEntity());
         if (RenderUtils.vanillaModelAndScript(a)) {
             if (!a.luaRuntime.renderer.renderFire) {
@@ -33,7 +33,7 @@ public class ScreenEffectRendererMixin {
         }
     }
 
-    @ModifyVariable(method = "renderFire", at = @At("HEAD"), ordinal = 0, argsOnly = true)
+    @ModifyVariable(method = "submitFire", at = @At("HEAD"), ordinal = 0, argsOnly = true)
     private static TextureAtlasSprite secondFireTexture(TextureAtlasSprite sprite) {
         TextureAtlasSprite s = RenderUtils.secondFireLayer(avatar);
         avatar = null;

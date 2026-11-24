@@ -10,11 +10,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(Biome.class)
 public interface BiomeAccessor {
 
-    @Intrinsic
     @Invoker("getTemperature")
     float getTheTemperature(BlockPos blockPos, int i);
 
-    @Intrinsic
     @Accessor("climateSettings")
     Biome.ClimateSettings getClimateSettings();
 }

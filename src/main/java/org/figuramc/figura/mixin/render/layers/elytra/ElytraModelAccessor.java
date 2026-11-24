@@ -8,11 +8,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(ElytraModel.class)
 public interface ElytraModelAccessor {
-    @Intrinsic
     @Accessor
     ModelPart getLeftWing();
 
-    @Intrinsic
     @Accessor
     ModelPart getRightWing();
 }

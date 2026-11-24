@@ -40,10 +40,9 @@ public class PauseScreenMixin extends Screen {
             slice = @Slice(
                     from = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;hasSingleplayerServer()Z"),
                     to = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;isLocalServer()Z")
-            ),
-            locals = LocalCapture.CAPTURE_FAILSOFT
+            )
     )
-    private void saveLanButton(CallbackInfo ci, GridLayout gridLayout, GridLayout.RowHelper rowHelper) {
+    private void saveLanButton(CallbackInfo ci, @com.llamalad7.mixinextras.sugar.Local GridLayout gridLayout) {
         gridLayout.visitChildren(element -> lanButton = element);
     }
 

@@ -27,57 +27,59 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter;
+import org.spongepowered.asm.mixin.Unique;
 
+// tridents thrown by an avatar can be replaced by its trident parts
 @Mixin(ThrownTridentRenderer.class)
 public abstract class TridentRendererMixin<T extends ThrownTrident, S extends ThrownTridentRenderState> extends EntityRenderer<T, S> {
-
-    @Shadow
-    @Final
-    private TridentModel model;
 
     protected TridentRendererMixin(EntityRendererProvider.Context ctx) {
         super(ctx);
     }
 
-    @Inject(at = @At(value = "INVOKE", shift = At.Shift.BEFORE, target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/ThrownTridentRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V", cancellable = true)
-    private void render(ThrownTridentRenderState thrownTridentRenderState, PoseStack pose, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
-        Integer id = ((FiguraEntityRenderStateExtension)thrownTridentRenderState).figura$getEntityId();
-        if (id == null)
-            return;
+    @WrapOperation(method = "submit(Lnet/minecraft/client/renderer/entity/state/ThrownTridentRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;III)V"))
+    private void figura$foilTrident(SubmitNodeCollector collector, Model<?> model, Object unit, PoseStack poseStack, RenderType renderType, int light, int overlay, int outline,
+                                    Operation<Void> original, @Local(argsOnly = true) ThrownTridentRenderState state) {
+        if (!figura$replaced(state, poseStack, collector))
+            original.call(collector, model, unit, poseStack, renderType, light, overlay, outline);
+    }
 
+    @WrapOperation(method = "submit(Lnet/minecraft/client/renderer/entity/state/ThrownTridentRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/resources/Identifier;III)V"))
+    private void figura$plainTrident(SubmitNodeCollector collector, Model<?> model, Object unit, PoseStack poseStack, Identifier texture, int light, int overlay, int outline,
+                                     Operation<Void> original, @Local(argsOnly = true) ThrownTridentRenderState state) {
+        if (!figura$replaced(state, poseStack, collector))
+            original.call(collector, model, unit, poseStack, texture, light, overlay, outline);
+    }
+
+    @Unique
+    private static boolean figura$replaced(ThrownTridentRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        Integer id = ((FiguraEntityRenderStateExtension) state).figura$getEntityId();
+        if (id == null || Minecraft.getInstance().level == null)
+            return false;
         Projectile trident = (Projectile) AvatarManager.ENTITY_CACHE.computeIfAbsent(id, (id2) -> Minecraft.getInstance().level.getEntity(id2));
-        if (trident == null)
-            return;
-
-        float tickDelta = ((FiguraProjectileRenderStateExtension)thrownTridentRenderState).figura$getTickDelta();
-
-        Entity owner = trident.getOwner();
-        if (owner == null)
-            return;
-
-        Avatar avatar = AvatarManager.getAvatar(owner);
+        Entity owner = trident == null ? null : trident.getOwner();
+        Avatar avatar = owner == null ? null : AvatarManager.getAvatar(owner);
         if (avatar == null || avatar.permissions.get(Permissions.VANILLA_MODEL_EDIT) == 0)
-            return;
+            return false;
 
-        FiguraSubmitCallBackExtension figura$submitCallback = (FiguraSubmitCallBackExtension) model;
-
-        figura$submitCallback.figura$addPreRenderingCallback((bufferSource, poseStack) -> {
+        float tickDelta = ((FiguraProjectileRenderStateExtension) state).figura$getTickDelta();
+        boolean[] handled = new boolean[1];
+        FiguraSubmitter.submit(collector, avatar, null, (av, s, buffer) -> {
             FiguraMod.pushProfiler(FiguraMod.MOD_ID);
-            FiguraMod.pushProfiler(avatar);
+            FiguraMod.pushProfiler(av);
             FiguraMod.pushProfiler("tridentRender");
-
-            FiguraMod.pushProfiler("event");
-            boolean bool = avatar.tridentRenderEvent(tickDelta, EntityAPI.wrap(trident));
-
-            FiguraMod.popPushProfiler("render");
-            if (bool || avatar.renderTrident(poseStack, bufferSource, tickDelta, thrownTridentRenderState.lightCoords)) {
-                poseStack.popPose();
-                return false;
-            }
-
-            FiguraMod.popProfiler(4);
-            return true;
+            handled[0] = av.tridentRenderEvent(tickDelta, EntityAPI.wrap(trident)) || av.renderTrident(poseStack, buffer, tickDelta, state.lightCoords);
+            FiguraMod.popProfiler(3);
+            return null;
         });
+        return handled[0];
     }
 
     @Inject(at = @At("HEAD"), method = "extractRenderState(Lnet/minecraft/world/entity/projectile/arrow/ThrownTrident;Lnet/minecraft/client/renderer/entity/state/ThrownTridentRenderState;F)V")

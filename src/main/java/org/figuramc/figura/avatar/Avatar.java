@@ -712,19 +712,12 @@ public class Avatar {
         FiguraMod.popProfiler(2);
     }
 
-    public boolean skullRender(PoseStack stack, FiguraBufferSource bufferSource, int light, Direction direction, float yaw) {
+    // the pose stack already holds the skull's place, rotation and mirror, applied by vanilla since 26.x
+    public boolean skullRender(PoseStack stack, FiguraBufferSource bufferSource, int light) {
         if (renderer == null || !loaded || !renderer.interceptRendersIntoFigura)
             return false;
 
         stack.pushPose();
-
-        if (direction == null)
-            stack.translate(0.5d, 0d, 0.5d);
-        else
-            stack.translate((0.5d - direction.getStepX() * 0.25d), 0.25d, (0.5d - direction.getStepZ() * 0.25d));
-
-        stack.scale(-1f, -1f, 1f);
-        stack.rotate(Axis.YP.rotationDegrees(yaw));
 
         renderer.allowPivotParts = false;
 

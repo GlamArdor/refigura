@@ -43,9 +43,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
 import java.util.List;
+import org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter;
+import org.figuramc.figura.model.rendering.nodeRenderer.SubmitCallbacks;
 
+/**
+ * Avatars on living entities. In 26.x the entity model is submitted before it is posed (the feature renderer
+ * poses it later), so the avatar is drawn where the pose stack holds the model transform: the model is posed
+ * here for Figura to read, the avatar is recorded and submitted, and the edits Figura makes to the vanilla
+ * model travel with the model submit as callbacks.
+ */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extends LivingEntityRenderState, M extends EntityModel<S>> extends EntityRenderer<T,S> implements RenderLayerParent<S, M> {
 
@@ -54,7 +61,6 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     }
 
     @Shadow @Final protected List<RenderLayer<S, M>> layers;
-
 
     @Shadow
     public static int getOverlayCoords(LivingEntityRenderState arg, float whiteOverlayProgress) {
@@ -75,157 +81,113 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     @Unique
     private Matrix4f lastPose;
 
-    @Inject(at = @At("HEAD"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V")
-    private void onRender(S livingEntityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
-        currentAvatar = AvatarManager.getAvatar(livingEntityRenderState);
+    @Inject(at = @At("HEAD"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    private void onRender(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        currentAvatar = AvatarManager.getAvatar(state);
         if (currentAvatar == null)
             return;
+        lastPose = new Matrix4f(poseStack.last().pose());
+    }
 
-        lastPose = poseStack.last().pose();
+    // the pose stack now holds the full model transform: pose the model, read it, draw the avatar
+    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;isBodyVisible(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;)Z", ordinal = 0),
+            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", cancellable = true)
+    private void figura$drawAvatar(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        Avatar avatar = currentAvatar;
+        if (avatar == null)
+            return;
+        M model = getModel();
+
+        model.setupAnim(state);
+        figura$transformParts(avatar, model);
+        avatar.updateMatrices(model, poseStack);
+        if (avatar.luaRuntime != null)
+            avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+
+        if (Avatar.firstPerson) {
+            // only the matrices were wanted
+            currentAvatar = null;
+            lastPose = null;
+            poseStack.popPose();
+            ci.cancel();
+            return;
+        }
+
+        boolean showBody = isBodyVisible(state);
+        boolean translucent = !showBody && !state.isInvisibleToPlayer;
+        boolean glowing = !showBody && state.appearsGlowing();
+        boolean invisible = !translucent && !showBody && !glowing;
+        Integer entityIdBoxed = ((FiguraEntityRenderStateExtension) state).figura$getEntityId();
+        if (entityIdBoxed == null || Minecraft.getInstance().level == null)
+            return;
+        Entity entity = Minecraft.getInstance().level.getEntity(entityIdBoxed);
+        float tickDelta = ((FiguraEntityRenderStateExtension) state).figura$getTickDelta();
+        int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
+        Matrix4f diff = new Matrix4f(lastPose).invert().mul(poseStack.last().pose());
+
+        FiguraSubmitter.submit(collector, avatar, state, (av, s, bufferSource) -> {
+            PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
+            FiguraMod.pushProfiler(FiguraMod.MOD_ID);
+            FiguraMod.pushProfiler(av);
+            FiguraMod.pushProfiler("render");
+            FiguraMat4 poseMatrix = new FiguraMat4().set(diff);
+            figura$transformParts(av, model);
+            FiguraMod.popPushProfiler("renderEvent");
+            av.renderEvent(tickDelta, poseMatrix);
+            av.render(entity, s.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack, bufferSource, s.lightCoords, overlay, model, filter, translucent, glowing);
+            FiguraMod.popPushProfiler("postRenderEvent");
+            av.postRenderEvent(tickDelta, poseMatrix);
+            FiguraMod.popProfiler(3);
+            if (av.luaRuntime != null)
+                av.luaRuntime.vanilla_model.PLAYER.restore(model);
+            return null;
+        });
+
+        // when vanilla later poses and draws the model, apply the avatar's edits to it again
+        FiguraSubmitCallBackExtension callbacks = (FiguraSubmitCallBackExtension) model;
+        callbacks.figura$addPreRenderingCallback((buffer, pose) -> {
+            figura$transformParts(avatar, model);
+            figura$doPosTransform(avatar, model);
+            return true;
+        });
+        callbacks.figura$addPostRenderingCallback(() -> {
+            if (avatar.luaRuntime != null)
+                avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+        });
     }
 
     @ModifyArg(
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"
-            ),
-            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"),
+            method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             index = 5
     )
-    private int customOverlay(int thing) {
-        return LivingEntityRendererAccessor.overrideOverlay.orElse(thing);
+    private int customOverlay(int overlay) {
+        return LivingEntityRendererAccessor.overrideOverlay.orElse(overlay);
     }
 
-    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V", shift = At.Shift.BEFORE), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V", cancellable = true)
-    private void setFiguraCallbacks(S livingEntityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
-        if (currentAvatar == null)
-            return;
-
-        Avatar localAvatar = currentAvatar;
-        M model = getModel();
-
-        if (Avatar.firstPerson) {
-            model.setupAnim(livingEntityRenderState);
-            figura$transformParts(localAvatar, model);
-            localAvatar.updateMatrices(model, poseStack);
-            if (localAvatar.luaRuntime != null)
-                localAvatar.luaRuntime.vanilla_model.PLAYER.restore(model);
-
-            currentAvatar = null;
-            lastPose = null;
-            poseStack.popPose();
-            ci.cancel();
-            return;
-        }
-
-        // so basically set the figura callbacks up before the model is submitted
-        FiguraSubmitCallBackExtension submitCallBackExtension = (FiguraSubmitCallBackExtension) model;
-        submitCallBackExtension.figura$addPreRenderingCallback((bufferSource, pose) -> {
-            // transform parts so render layers see figura changes
-            // do pos/rot/scale, then visibility
-            figura$transformParts(localAvatar, model);
-            figura$doPosTransform(localAvatar, model);
-            return true;
-        });
-
-        submitCallBackExtension.figura$addPostRenderingCallback(() -> {
-            // Restore transform
-            if (localAvatar.luaRuntime != null)
-                localAvatar.luaRuntime.vanilla_model.PLAYER.restore(getModel());
-        });
+    // callbacks queued for the model submit must not leak to the next entity if vanilla skipped it (invisible body)
+    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    private void figura$beforeLayers(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        if (currentAvatar != null)
+            SubmitCallbacks.consume(getModel());
     }
 
-    // then submit the figura model once vanilla has set posing up
-    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V", shift = At.Shift.AFTER), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V", cancellable = true)
-    private void submitFiguraModel(S livingEntityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
+    // layers (armor, items, elytra...) copy the model pose at submit time, so they must see the avatar's edits too
+    @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V", shift = At.Shift.AFTER), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    private void figura$layersSeeEdits(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
         if (currentAvatar == null)
             return;
-
-        Avatar localAvatar = currentAvatar;
-
-        M model = getModel();
-
-        figura$transformParts(localAvatar, model);
-        localAvatar.updateMatrices(model, poseStack);
-        if (localAvatar.luaRuntime != null)
-            localAvatar.luaRuntime.vanilla_model.PLAYER.restore(model);
-
-        if (Avatar.firstPerson) {
-            currentAvatar = null;
-            lastPose = null;
-            poseStack.popPose();
-            ci.cancel();
-            return;
-        }
-
-        boolean showBody = isBodyVisible(livingEntityRenderState);
-        boolean translucent = !showBody && !livingEntityRenderState.isInvisibleToPlayer;
-        boolean glowing = !showBody && livingEntityRenderState.appearsGlowing();
-        boolean invisible = !translucent && !showBody && !glowing;
-        Integer id = livingEntityRenderState instanceof AvatarRenderState playerRenderState ? playerRenderState.id : ((FiguraEntityRenderStateExtension)livingEntityRenderState).figura$getEntityId();
-        if (id == null) return;
-
-        var modelState = RenderUtils.captureModelState(model);
-
-        Integer entityIdBoxed = ((FiguraEntityRenderStateExtension)livingEntityRenderState).figura$getEntityId();
-        if (entityIdBoxed == null) return;
-        int entityId = entityIdBoxed;
-        float tickDelta = ((FiguraEntityRenderStateExtension)livingEntityRenderState).figura$getTickDelta();
-
-        int overlay = getOverlayCoords(livingEntityRenderState, getWhiteOverlayProgress(livingEntityRenderState));
-
-        Entity entity = Minecraft.getInstance().level.getEntity(entityId);
-        // actually do the render here
-
-        NodeCollectorExtension nodeCollectorExtension = (NodeCollectorExtension) submitNodeCollector;
-
-        Matrix4f lastPs = new Matrix4f(lastPose);
-        PoseStack poseStack2 = new PoseStack();
-        poseStack2.pushPose();
-        poseStack2.last().set(poseStack.last());
-
-        nodeCollectorExtension.submitFiguraModel(localAvatar, livingEntityRenderState, ((avatar, livingEntityState, bufferSource) -> {
-            // When viewed 3rd person, render all non-world parts.
-            RenderUtils.restoreModelPoseState(model, modelState);
-
-            PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
-
-            FiguraMod.pushProfiler(FiguraMod.MOD_ID);
-            FiguraMod.pushProfiler(avatar);
-
-            FiguraMod.pushProfiler("calculateMatrix");
-            Matrix4f diff = new Matrix4f(lastPs).invert().mul(poseStack2.last().pose());
-            FiguraMat4 poseMatrix = new FiguraMat4().set(diff);
-
-            FiguraMod.popPushProfiler("render");
-
-            figura$transformParts(avatar, model);
-
-            FiguraMod.popPushProfiler("renderEvent");
-            avatar.renderEvent(tickDelta, poseMatrix);
-
-            avatar.render(entity, livingEntityState.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack2, bufferSource, livingEntityState.lightCoords, overlay, model, filter, translucent, glowing);
-
-            FiguraMod.popPushProfiler("postRenderEvent");
-            avatar.postRenderEvent(tickDelta, poseMatrix);
-
-            FiguraMod.popProfiler(3);
-
-            // undo transformations
-            if (avatar.luaRuntime != null)
-                avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
-            return null;
-        }));
+        figura$transformParts(currentAvatar, getModel());
+        figura$doPosTransform(currentAvatar, getModel());
     }
 
-    @Inject(at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet.minecraft.client.renderer.state.level.CameraRenderState;)V")
-    private void nullifyAvatar(S livingEntityRenderState, PoseStack poseStack, SubmitNodeCollector submitNodeCollector, CameraRenderState cameraRenderState, CallbackInfo ci) {
+    @Inject(at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    private void nullifyAvatar(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
         if (currentAvatar == null)
             return;
-
         if (currentAvatar.luaRuntime != null)
             currentAvatar.luaRuntime.vanilla_model.PLAYER.restore(getModel());
-
+        SubmitCallbacks.consume(getModel());
         currentAvatar = null;
         lastPose = null;
     }
@@ -265,12 +227,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
     // Add the skull item back in after it being cleared
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;clear()V", ordinal = 0, shift = At.Shift.AFTER))
-    private void shouldShowName(T entity, S livingEntityRenderState, float f, CallbackInfo ci) {
+    private void figura$restoreHeadItem(T entity, S livingEntityRenderState, float f, CallbackInfo ci) {
        this.itemModelResolver.updateForLiving(livingEntityRenderState.headItem, entity.getItemBySlot(EquipmentSlot.HEAD), ItemDisplayContext.HEAD, entity);
     }
 
     @Inject(method = "isEntityUpsideDown", at = @At("HEAD"), cancellable = true)
-    private static void isEntityUpsideDown(LivingEntity entity, CallbackInfoReturnable<Boolean> cir) {
+    private void isEntityUpsideDown(T entity, CallbackInfoReturnable<Boolean> cir) {
         Avatar avatar = AvatarManager.getAvatar(entity);
         if (RenderUtils.vanillaModelAndScript(avatar)) {
             Boolean upsideDown = avatar.luaRuntime.renderer.upsideDown;

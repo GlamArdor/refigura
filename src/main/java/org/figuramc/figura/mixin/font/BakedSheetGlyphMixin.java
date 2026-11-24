@@ -46,8 +46,8 @@ public abstract class BakedSheetGlyphMixin implements BakedGlyphAccessor {
         }
     }
 
-    @Inject(method = "render(ZFFFLorg/joml/Matrix4f;Lcom/mojang/blaze3d/vertex/VertexConsumer;IZI)V", at = @At("HEAD"), cancellable = true)
-    public void render(boolean italic, float x, float y, float z, Matrix4f matrix, VertexConsumer vertexConsumer, int color, boolean bold, int light, CallbackInfo ci) {
+    @Inject(method = "render(ZFFFLorg/joml/Matrix4fc;Lcom/mojang/blaze3d/vertex/VertexConsumer;IZI)V", at = @At("HEAD"), cancellable = true)
+    public void render(boolean italic, float x, float y, float z, org.joml.Matrix4fc matrix, VertexConsumer vertexConsumer, int color, boolean bold, int light, CallbackInfo ci) {
         if (figura$metadata == null) return;
 
         float h = this.up;

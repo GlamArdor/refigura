@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(ClientLevel.class)
 public interface ClientLevelInvoker {
-    @Intrinsic
     @Invoker("getEntities")
     LevelEntityGetter<Entity> getEntityGetter();
 

@@ -9,59 +9,45 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(Particle.class)
 public interface ParticleAccessor {
 
-    @Intrinsic
     @Accessor
     void setGravity(float gravity);
 
-    @Intrinsic
     @Accessor
     float getGravity();
 
-    @Intrinsic
     @Accessor
     void setHasPhysics(boolean physics);
 
-    @Intrinsic
     @Accessor
     boolean getHasPhysics();
 
-    @Intrinsic
     @Accessor
     void setXo(double xo);
 
-    @Intrinsic
     @Accessor
     void setYo(double yo);
 
-    @Intrinsic
     @Accessor
     void setZo(double zo);
 
-    @Intrinsic
     @Accessor("x")
     double getX();
 
-    @Intrinsic
     @Accessor("y")
     double getY();
 
-    @Intrinsic
     @Accessor("z")
     double getZ();
 
-    @Intrinsic
     @Accessor
     float getBbWidth();
 
-    @Intrinsic
     @Accessor
     double getXd();
 
-    @Intrinsic
     @Accessor
     double getYd();
 
-    @Intrinsic
     @Accessor
     double getZd();
 }

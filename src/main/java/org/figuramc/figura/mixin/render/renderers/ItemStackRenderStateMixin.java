@@ -76,8 +76,9 @@ public class ItemStackRenderStateMixin implements FiguraItemStackRenderStateExte
     @Override
     public List<BakedQuad> figura$getQuads() {
         for (ItemStackRenderState.LayerRenderState layerRenderState : layers) {
-            if (((ItemStackRenderState$LayerRenderStateAccessor)layerRenderState).figura$getQuads() != null)
-                return ((ItemStackRenderState$LayerRenderStateAccessor)layerRenderState).figura$getQuads();
+            var quads = ((ItemStackRenderState$LayerRenderStateAccessor)layerRenderState).figura$getQuads();
+            if (quads != null && !quads.all().isEmpty())
+                return quads.all();
         }
         return List.of();
     }
@@ -107,11 +108,21 @@ public class ItemStackRenderStateMixin implements FiguraItemStackRenderStateExte
         if (this.figura$itemStack != null) {
             SkullBlockRendererAccessor.setItem(this.figura$itemStack);
         }
+        // the player head renderer no longer gets the display context, so it reads it from here
+        SkullBlockRendererAccessor.setRenderMode(switch (displayContext) {
+            case FIRST_PERSON_LEFT_HAND -> SkullBlockRendererAccessor.SkullRenderMode.FIRST_PERSON_LEFT_HAND;
+            case FIRST_PERSON_RIGHT_HAND -> SkullBlockRendererAccessor.SkullRenderMode.FIRST_PERSON_RIGHT_HAND;
+            case THIRD_PERSON_LEFT_HAND -> SkullBlockRendererAccessor.SkullRenderMode.THIRD_PERSON_LEFT_HAND;
+            case THIRD_PERSON_RIGHT_HAND -> SkullBlockRendererAccessor.SkullRenderMode.THIRD_PERSON_RIGHT_HAND;
+            case HEAD -> SkullBlockRendererAccessor.SkullRenderMode.HEAD;
+            default -> SkullBlockRendererAccessor.SkullRenderMode.OTHER;
+        });
     }
 
     @Inject(method = "submit", at = @At("TAIL"))
     private void figura$postSubmit(PoseStack poseStack, SubmitNodeCollector submitNodeCollector, int i, int j, int k, CallbackInfo ci) {
         SkullBlockRendererAccessor.setItem(null);
+        SkullBlockRendererAccessor.setRenderMode(SkullBlockRendererAccessor.SkullRenderMode.OTHER);
     }
 
     @Inject(method = "clear", at = @At("HEAD"))

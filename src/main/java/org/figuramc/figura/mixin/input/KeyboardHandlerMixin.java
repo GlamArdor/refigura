@@ -1,5 +1,6 @@
 package org.figuramc.figura.mixin.input;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.KeyboardHandler;
@@ -37,12 +38,13 @@ public class KeyboardHandlerMixin {
         if (avatar == null || avatar.luaRuntime == null)
             return;
 
-        if (avatar.keyPressEvent(event.key(), action, event.modifiers()) && (this.minecraft.mouseHandler.isMouseGrabbed() || this.minecraft.gui.screen() == null)) {
+        // scripts expect GLFW numbers: key codes, modifier bits, and 2 for a repeat (SDL says -1)
+        if (avatar.keyPressEvent(GlfwCompat.key(event.key()), action == -1 ? 2 : action, GlfwCompat.mods(event.modifiers())) && (this.minecraft.mouseHandler.isMouseGrabbed() || this.minecraft.gui.screen() == null)) {
             ci.cancel();
             return;
         }
 
-        if (avatar.luaRuntime != null && FiguraKeybind.set(avatar.luaRuntime.keybinds.keyBindings, InputConstants.getKey(event), action != 0, event.modifiers())) {
+        if (avatar.luaRuntime != null && FiguraKeybind.set(avatar.luaRuntime.keybinds.keyBindings, InputConstants.getKey(event), action != 0, GlfwCompat.mods(event.modifiers()))) {
             KeyMapping.setAll();
             ci.cancel();
         }

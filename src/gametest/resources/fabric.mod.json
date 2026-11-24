@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "figura-test",
+	"version": "1.0.0",
+	"name": "figura tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"org.figuramc.figura.test.FiguraGameTest"
+		]
+	},
+	"depends": {
+		"figura": "*"
+	}
+}

@@ -7,7 +7,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(BlockBehaviour.class)
 public interface BlockBehaviourAccessor {
-    @Intrinsic
     @Accessor("hasCollision")
     boolean hasCollision();
 }

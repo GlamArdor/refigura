@@ -8,14 +8,12 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(LivingEntity.class)
 public interface LivingEntityAccessor {
-    @Intrinsic
     @Accessor("jumping")
     boolean isJumping();
 
     @Accessor("swingState")
     LivingEntity.SwingState figura$getSwingState();
 
-    @Intrinsic
     @Invoker("updateWalkAnimation")
     void invokeUpdateWalkAnimation(float distance);
 }

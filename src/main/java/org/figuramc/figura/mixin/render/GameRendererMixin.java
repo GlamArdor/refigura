@@ -42,6 +42,11 @@ public abstract class GameRendererMixin implements GameRendererAccessor {
         return AvatarManager.getAvatar(entity == null ? this.minecraft.player : entity);
     }
 
+    @Inject(method = "render", at = @At("HEAD"))
+    private void figura$countFrame(CallbackInfo ci) {
+        org.figuramc.figura.FiguraMod.frames++;
+    }
+
     // the avatar's post shader joins vanilla's list of requested effects, like the spectator ones
     @Inject(method = "update", at = @At("RETURN"))
     private void figura$requestAvatarPostEffect(CallbackInfo ci) {

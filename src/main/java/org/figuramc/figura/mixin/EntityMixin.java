@@ -19,7 +19,6 @@ public class EntityMixin {
         return figura$offsetEyePos(original);
     }
 
-    @Intrinsic
     private Vec3 figura$offsetEyePos(Vec3 original) {
         Avatar avatar = AvatarManager.getAvatar((Entity) (Object) this);
         if (avatar == null || avatar.luaRuntime == null)

@@ -1,5 +1,7 @@
 package org.figuramc.figura.mixin.fabric;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+
 import com.mojang.brigadier.StringReader;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import org.figuramc.figura.config.Configs;
@@ -24,17 +26,22 @@ public abstract class CommandSuggestionsMixinFabric {
 
     @Unique private boolean emojiSuggestions;
 
-    @Inject(method = "updateCommandInfo", at = @At(value = "INVOKE", target = "Lnet/minecraft/commands/SharedSuggestionProvider;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;"), locals = LocalCapture.CAPTURE_FAILSOFT)
-    private void addFiguraSuggestions(CallbackInfo ci, String string, StringReader stringReader, boolean bl2, int i, String string2, int j, Collection<String> collection) {
+    // chat (not commands): offer emojis for the word under the cursor next to the server's own suggestions
+    @WrapOperation(method = "updateCommandInfo", at = @At(value = "INVOKE", target = "Lnet/minecraft/commands/SharedSuggestionProvider;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;"))
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> addFiguraSuggestions(Iterable<String> values, com.mojang.brigadier.suggestion.SuggestionsBuilder builder,
+                                                                                                            com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>> original) {
         emojiSuggestions = false;
         if (Configs.EMOJIS.value == 0)
-            return;
+            return original.call(values, builder);
 
-        String lastWord = string2.substring(j);
-        Collection<String> emojis = Emojis.getMatchingEmojis(lastWord);
+        Collection<String> emojis = Emojis.getMatchingEmojis(builder.getRemaining());
         emojiSuggestions = !emojis.isEmpty();
-        if (emojiSuggestions)
-            collection.addAll(emojis);
+        if (!emojiSuggestions)
+            return original.call(values, builder);
+        java.util.List<String> all = new java.util.ArrayList<>();
+        values.forEach(all::add);
+        all.addAll(emojis);
+        return original.call(all, builder);
     }
 
     @Inject(method = "updateCommandInfo", at = @At(value = "INVOKE_ASSIGN", target = "Lnet/minecraft/commands/SharedSuggestionProvider;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;", shift = At.Shift.AFTER))

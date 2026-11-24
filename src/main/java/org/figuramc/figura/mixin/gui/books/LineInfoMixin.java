@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(MultiLineEditBox.class)
 public class LineInfoMixin {
 
-    @WrapOperation(method = "renderContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;IIIZ)V"))
+    @WrapOperation(method = "extractContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;IIIZ)V"))
     public void test(GuiGraphicsExtractor instance, Font font, String string, int i, int j, int k, boolean bl, Operation<Void> original) {
         Component literal = Component.literal(string);
         Component emojied = Emojis.applyEmojis(literal);

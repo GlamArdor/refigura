@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(ChatScreen.class)
 public interface ChatScreenAccessor {
-    @Intrinsic
     @Accessor("input")
     EditBox getInput();
 }

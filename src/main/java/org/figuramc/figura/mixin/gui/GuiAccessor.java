@@ -10,23 +10,18 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(Hud.class)
 public interface GuiAccessor {
-    @Intrinsic
     @Accessor("title")
     Component getTitle();
 
-    @Intrinsic
     @Accessor("subtitle")
     Component getSubtitle();
 
-    @Intrinsic
     @Accessor("overlayMessageString")
     Component getActionbar();
 
-    @Intrinsic
     @Accessor("titleTime")
     int getTime();
 
-    @Intrinsic
     @Accessor("overlayMessageTime")
     int getActionbarTime();
 }

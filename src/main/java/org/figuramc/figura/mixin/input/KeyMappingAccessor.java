@@ -10,7 +10,6 @@ import java.util.Map;
 @Mixin(KeyMapping.class)
 public interface KeyMappingAccessor {
 
-    @Intrinsic
     @Accessor("ALL")
     static Map<String, KeyMapping> getAll() {
         throw new AssertionError();

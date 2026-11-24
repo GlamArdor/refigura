@@ -13,15 +13,12 @@ import java.util.List;
 @Mixin(PlayerTabOverlay.class)
 public interface PlayerTabOverlayAccessor {
 
-    @Intrinsic
     @Accessor("header")
     Component getHeader();
 
-    @Intrinsic
     @Accessor("footer")
     Component getFooter();
 
-    @Intrinsic
     @Invoker("getPlayerInfos")
     List<PlayerInfo> getThePlayerInfos();
 }

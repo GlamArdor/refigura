@@ -77,3 +77,21 @@ loom {
 jar {
 	from("LICENSE.md") { rename { "FIGURA_${it}" } }
 }
+
+// src/gametest: a client game test that loads real avatars into a flat world (./gradlew runClientGameTest)
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "figura-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+tasks.matching { it.name == "runClientGameTest" }.configureEach {
+	// where the test takes its avatars from: the 1.21.8 profile the player actually used
+	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
+	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
+	jvmArgs "-Xmx6G"
+}

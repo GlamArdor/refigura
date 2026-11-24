@@ -307,6 +307,12 @@ public class AvatarManager {
         }
     }
 
+    // set an user's avatar that did not come from the backend and must not be replaced by it
+    public static void setAvatarNoFetch(UUID id, CompoundTag nbt) {
+        setAvatar(id, nbt);
+        FETCHED_USERS.add(id);
+    }
+
     // get avatar from the backend
     private static void fetchBackend(UUID id) {
         if (FETCHED_USERS.contains(id))

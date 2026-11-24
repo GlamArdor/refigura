@@ -35,6 +35,9 @@ import java.util.*;
 
 public class FiguraMod {
 
+    /** Frames drawn since start, counted in GameRenderer.render (used by the overlay and the tests). */
+    public static long frames;
+
     public static final String MOD_ID = "figura";
     public static final String MOD_NAME = "Figura";
     public static final FiguraModMetadata METADATA = FiguraModMetadata.getMetadataForMod(MOD_ID);

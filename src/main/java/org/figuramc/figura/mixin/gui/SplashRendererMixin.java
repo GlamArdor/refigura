@@ -19,17 +19,17 @@ public class SplashRendererMixin {
     @Unique
     private static GuiGraphicsExtractor gui;
 
-    @Inject(at = @At("HEAD"), method = "render")
+    @Inject(at = @At("HEAD"), method = "extractRenderState")
     private void extractRenderState(GuiGraphicsExtractor graphics, int i, Font textRenderer, float j, CallbackInfo ci) {
         gui = graphics;
     }
 
-    @ModifyArg(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I"))
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Font;width(Lnet/minecraft/network/chat/FormattedText;)I"))
     private FormattedText getSplashWidth(FormattedText formattedText) {
         return FiguraMod.splashText == null ? formattedText : FiguraMod.splashText;
     }
 
-    @ModifyArg(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/ActiveTextCollector;accept(Lnet/minecraft/client/gui/TextAlignment;IILnet/minecraft/client/gui/ActiveTextCollector$Parameters;Lnet/minecraft/network/chat/Component;)V"), index = 4)
+    @ModifyArg(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/ActiveTextCollector;accept(Lnet/minecraft/client/gui/TextAlignment;IILnet/minecraft/client/gui/ActiveTextCollector$Parameters;Lnet/minecraft/network/chat/Component;)V"), index = 4)
     private Component drawSplashText(Component component) {
         if (FiguraMod.splashText == null || gui == null)
             return component;

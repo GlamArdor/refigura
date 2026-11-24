@@ -9,7 +9,6 @@ import java.util.List;
 
 @Mixin(AtlasManager.class)
 public interface AtlasManagerAccessor {
-    @Intrinsic
     @Accessor("KNOWN_ATLASES")
     static List<AtlasManager.AtlasConfig> getVanillaAtlases() {
         throw new AssertionError();

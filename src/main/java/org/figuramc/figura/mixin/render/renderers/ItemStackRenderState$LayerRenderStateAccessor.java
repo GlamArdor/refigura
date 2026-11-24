@@ -12,11 +12,9 @@ import java.util.List;
 @Mixin(ItemStackRenderState.LayerRenderState.class)
 public interface ItemStackRenderState$LayerRenderStateAccessor {
 
-    @Intrinsic
     @Accessor("quads")
-    List<BakedQuad> figura$getQuads();
+    net.minecraft.client.resources.model.geometry.ItemQuads figura$getQuads();
 
-    @Intrinsic
-    @Accessor("transform")
+    @Accessor("itemTransform")
     ItemTransform figura$getTransform();
 }

@@ -14,29 +14,23 @@ public abstract class SingleQuadParticleMixin implements SingleQuadParticleAcces
     @Shadow protected float quadSize;
 
     @Override
-    @Intrinsic
     public void figura$fixQuadSize() {
         this.quadSize = 0.2f;
     }
 
 
-    @Intrinsic
     @Invoker("setAlpha")
     public abstract void figura$setParticleAlpha(float alpha);
 
-    @Intrinsic
     @Accessor
     public abstract float getRCol();
 
-    @Intrinsic
     @Accessor
     public abstract float getGCol();
 
-    @Intrinsic
     @Accessor
     public abstract float getBCol();
 
-    @Intrinsic
     @Accessor
     public abstract float getAlpha();
 

@@ -18,16 +18,17 @@ public class DebugScreenEntryListMixin {
     @Shadow
     private Map<Identifier, DebugScreenEntryStatus> allStatuses;
 
+    @org.spongepowered.asm.mixin.Unique
     private void setFullDebugStatuses() {
         this.allStatuses.put(FiguraMod.FIGURA_DEBUG_KEY, DebugScreenEntryStatus.IN_OVERLAY);
     }
 
-    @Inject(method = "loadDefaultProfile", at = @At(value = "FIELD", shift = At.Shift.AFTER, target = "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;allStatuses:Ljava/util/Map;"))
-    private void injectLoadDefaultProfile(CallbackInfo ci) {
+    @Inject(method = "load", at = @At("RETURN"))
+    private void injectLoad(CallbackInfo ci) {
         this.setFullDebugStatuses();
     }
 
-    @Inject(method = "loadProfile", at = @At(value = "FIELD", shift = At.Shift.AFTER, target = "Lnet/minecraft/client/gui/components/debug/DebugScreenEntryList;allStatuses:Ljava/util/Map;"))
+    @Inject(method = "loadProfile", at = @At("RETURN"))
     private void injectLoadProfile(DebugScreenProfile debugScreenProfile, CallbackInfo ci) {
         this.setFullDebugStatuses();
     }
