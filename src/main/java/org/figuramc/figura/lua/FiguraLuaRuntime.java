@@ -419,6 +419,11 @@ public class FiguraLuaRuntime {
     // error ^-^ //
 
     public void error(Throwable e) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) {
+            // chat, sounds and buffers belong to the game thread
+            org.figuramc.figura.avatar.AvatarJobs.runOnMain(() -> error(e));
+            return;
+        }
         FiguraLuaPrinter.sendLuaError(parseError(e), owner);
         owner.scriptError = true;
         owner.luaRuntime = null;

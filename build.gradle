@@ -23,7 +23,8 @@ repositories {
 	}
 }
 
-def contik = { String name -> files("${project.contik_mods}/${name}") }
+// optional mods compiled against: copies in libs/compile (not in git), so the build does not follow what is switched on in the profile
+def contik = { String name -> files("${rootDir}/libs/compile/${name}") }
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"

@@ -28,7 +28,9 @@ loom {
 	runs {
 		client {
 			runDir "run"
-			vmArg "-Dfabric.addMods=${profile}/mods${File.pathSeparator}${figuraJar}"
+			// the profile's mods without its own copy of the fork, plus the jar just built
+			def profileMods = file("${profile}/mods").listFiles().findAll { it.name.endsWith('.jar') && !it.name.startsWith('figura-unified') }
+			vmArg "-Dfabric.addMods=${(profileMods + [figuraJar]).join(File.pathSeparator)}"
 			vmArg "-Xmx6G"
 			vmArg "-Dfiguratest.source=C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
 			programArgs "--quickPlaySingleplayer", "New World", "--username", "Glam_Ardor"

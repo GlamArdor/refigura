@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
+import org.figuramc.figura.avatar.AvatarJobs;
 import org.figuramc.figura.config.Configs;
 import org.figuramc.figura.ducks.FiguraEntityRenderStateExtension;
 import org.figuramc.figura.ducks.FiguraSubmitCallBackExtension;
@@ -100,7 +101,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
         model.setupAnim(state);
         figura$transformParts(avatar, model);
-        avatar.updateMatrices(model, poseStack);
+        Avatar.deferMatrices = !Avatar.firstPerson && !FiguraSubmitter.isNested();
+        try {
+            avatar.updateMatrices(model, poseStack);
+        } finally {
+            Avatar.deferMatrices = false;
+        }
         if (avatar.luaRuntime != null)
             avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
 
@@ -125,7 +131,16 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
         Matrix4f diff = new Matrix4f(lastPose).invert().mul(poseStack.last().pose());
 
-        FiguraSubmitter.submit(collector, avatar, state, (av, s, bufferSource) -> {
+        if (AvatarJobs.canDispatch() && !FiguraSubmitter.isNested() && avatar.canDrawOnWorker()) {
+            // another player's avatar: what reads the shared model happens here, the rest on a worker
+            PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
+            FiguraMat4 poseMatrix = new FiguraMat4().set(diff);
+            figura$transformParts(avatar, model);
+            avatar.prepareWorkerDraw(entity, state.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack, state.lightCoords, overlay, model, filter, translucent, glowing);
+            if (avatar.luaRuntime != null)
+                avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+            AvatarJobs.dispatch(avatar, collector, recorder -> avatar.drawOnWorker(recorder, tickDelta, poseMatrix));
+        } else FiguraSubmitter.submit(collector, avatar, state, (av, s, bufferSource) -> {
             PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
             FiguraMod.pushProfiler(FiguraMod.MOD_ID);
             FiguraMod.pushProfiler(av);

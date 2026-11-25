@@ -93,6 +93,13 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     static void replay(int[] d, int from, int to, VertexConsumer buffer) {
         for (int v = from; v < to; v++) {
             int i = v * STRIDE;
+            if (d[i + 11] == 0) {
+                // one call per vertex: BufferBuilder writes an entity vertex in one go instead of element by element
+                buffer.addVertex(Float.intBitsToFloat(d[i]), Float.intBitsToFloat(d[i + 1]), Float.intBitsToFloat(d[i + 2]), d[i + 3],
+                        Float.intBitsToFloat(d[i + 4]), Float.intBitsToFloat(d[i + 5]), d[i + 6], d[i + 7],
+                        Float.intBitsToFloat(d[i + 8]), Float.intBitsToFloat(d[i + 9]), Float.intBitsToFloat(d[i + 10]));
+                continue;
+            }
             buffer.addVertex(Float.intBitsToFloat(d[i]), Float.intBitsToFloat(d[i + 1]), Float.intBitsToFloat(d[i + 2]));
             buffer.setColor(d[i + 3]);
             buffer.setUv(Float.intBitsToFloat(d[i + 4]), Float.intBitsToFloat(d[i + 5]));

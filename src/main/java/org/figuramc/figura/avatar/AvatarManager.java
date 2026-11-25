@@ -72,15 +72,18 @@ public class AvatarManager {
         if (panic)
             return;
 
-        // tick the avatars
+        // tick the avatars; other players' ones on worker threads (AvatarJobs)
+        List<Avatar> avatars = new ArrayList<>();
         for (UserData user : LOADED_USERS.values()) {
             Avatar avatar = user.getMainAvatar();
-            if (avatar != null) {
-                FiguraMod.pushProfiler(avatar);
-                avatar.tick();
-                FiguraMod.popProfiler();
-            }
+            if (avatar != null)
+                avatars.add(avatar);
         }
+        AvatarJobs.runAll(avatars, avatar -> !avatar.isHost && !avatar.serialOnly, avatar -> {
+            FiguraMod.pushProfiler(avatar);
+            avatar.tick();
+            FiguraMod.popProfiler();
+        });
 
         // CEM
         if (LOADED_CEM.isEmpty())

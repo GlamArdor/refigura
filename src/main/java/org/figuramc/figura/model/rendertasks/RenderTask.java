@@ -36,6 +36,8 @@ public abstract class RenderTask {
         this.parent = parent;
         this.customization = new PartCustomization();
         this.customization.visible = true;
+        if (owner != null)
+            owner.renderTasks++; // draws through vanilla renderers: keeps the avatar on the game thread
     }
 
     public void render(PartCustomization.PartCustomizationStack stack, FiguraBufferSource buffer, int light, int overlay) {

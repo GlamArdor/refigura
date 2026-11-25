@@ -123,7 +123,7 @@ public class FiguraLuaPrinter {
         if ((owner.entityType == EntityTypes.PLAYER && !Configs.LOG_OTHERS.value && !FiguraMod.isLocal(owner.owner)) || owner.permissions.getCategory() == Permissions.Category.BLOCKED)
             return;
 
-        chatQueue.offer(component); // bypass the char limit filter
+        synchronized (FiguraLuaPrinter.class) { chatQueue.offer(component); } // bypass the char limit filter
         FiguraMod.LOGGER.error("", error);
     }
 
@@ -385,7 +385,8 @@ public class FiguraLuaPrinter {
      * @param message to send
      * @throws org.luaj.vm2.LuaError if the message could not fit in the queue
      */
-    private static void sendLuaChatMessage(Component message) throws LuaError {
+    // synchronized: avatars drawn on worker threads print too
+    private static synchronized void sendLuaChatMessage(Component message) throws LuaError {
         charsQueued += message.getString().length();
         if (charsQueued > MAX_CHARS_QUEUED) {
             chatQueue.clear();
@@ -395,11 +396,11 @@ public class FiguraLuaPrinter {
         chatQueue.offer(message);
     }
 
-    public static void clearPrintQueue() {
+    public static synchronized void clearPrintQueue() {
         chatQueue.clear();
     }
 
-    public static void printChatFromQueue() {
+    public static synchronized void printChatFromQueue() {
         if (chatQueue.isEmpty())
             return;
 

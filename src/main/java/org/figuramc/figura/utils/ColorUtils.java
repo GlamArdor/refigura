@@ -103,17 +103,26 @@ public class ColorUtils {
      * @param fallback - a vector, used as fallback if failed to parse the hex string
      * @return a rgb vector of either the hex color or the fallback
      */
+    private static final java.util.Map<String, ChatFormatting> FORMATTING_BY_NAME = new java.util.HashMap<>();
+
+    static {
+        for (ChatFormatting formatting : ChatFormatting.values())
+            FORMATTING_BY_NAME.put(formatting.name(), formatting);
+    }
+
     public static FiguraVec3 userInputHex(String hex, FiguraVec3 fallback) {
         Colors color = Colors.getColor(hex);
         if (color != null)
             return color.vec;
 
-        try {
-            ChatFormatting formatting = ChatFormatting.valueOf(hex.toUpperCase(Locale.US));
+        // looked up, not ChatFormatting.valueOf: that throws for every plain hex string, and badges ask for
+        // the avatar colour every frame for every player
+        ChatFormatting formatting = hex == null ? null : FORMATTING_BY_NAME.get(hex.toUpperCase(Locale.US));
+        if (formatting != null) {
             Integer i = formattingColor(formatting);
             if (i != null)
                 return intToRGB(i);
-        } catch (Exception ignored) {}
+        }
 
         return hexStringToRGB(hex, fallback);
     }

@@ -40,10 +40,15 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
     protected final PartCustomization.PartCustomizationStack customizationStack = new PartCustomization.PartCustomizationStack();
 
+    // the split matrix pass of a worker draw (Avatar.updateMatrices / drawOnWorker): the game thread walks only
+    // what leads to pivots, which layers need right away, the worker walks everything without saving pivots again
+    public boolean pivotsOnly, skipPivotSaving;
+
     public static final FiguraMat4 CAMERA_POS_TO_WORLD_MATRIX = FiguraMat4.of();
 
-    private static final PartCustomization pivotOffsetter = new PartCustomization();
-    protected static final VertexBuffer VERTEX_BUFFER = new VertexBuffer();
+    // per renderer, not static: avatars are drawn on several threads at once (AvatarJobs)
+    private final PartCustomization pivotOffsetter = new PartCustomization();
+    protected final VertexBuffer VERTEX_BUFFER = new VertexBuffer();
 
     public ImmediateFiguraRenderer(Avatar avatar) {
         super(avatar);
@@ -80,8 +85,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // Push transform
         customizationStack.push(customization);
 
-        // world matrices
-        CAMERA_POS_TO_WORLD_MATRIX.set(FiguraRenderer.worldToCameraPosMatrix().invert());
+        // world matrices (shared, so only the game thread sets it)
+        if (org.figuramc.figura.avatar.AvatarJobs.isMain())
+            CAMERA_POS_TO_WORLD_MATRIX.set(FiguraRenderer.worldToCameraPosMatrix().invert());
 
         // calculate each part matrices
         calculatePartMatrices(root);
@@ -126,11 +132,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         doIrisEmissiveFix = (irisConfig >= 2 && ClientAPI.hasShaderPack()) || (avatar.renderMode != EntityRenderMode.RENDER && avatar.renderMode != EntityRenderMode.WORLD);
         offsetRenderLayers = irisConfig >= 1;
 
-        // custom textures
-        for (FiguraTextureSet set : textureSets)
-            set.uploadIfNeeded();
-        for (FiguraTexture texture : customTextures.values())
-            texture.uploadIfDirty(false, false);
+        // custom textures (a worker draw had them uploaded before it started)
+        if (org.figuramc.figura.avatar.AvatarJobs.isMain())
+            uploadTextures();
 
         // Set shouldRenderPivots
         int config = Configs.RENDER_DEBUG_PARTS_PIVOT.value;
@@ -139,8 +143,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         else
             shouldRenderPivots = config;
 
-        // world matrices
-        if (allowMatrixUpdate) {
+        // world matrices (shared by all avatars, so only the game thread sets it)
+        if (allowMatrixUpdate && org.figuramc.figura.avatar.AvatarJobs.isMain()) {
             CAMERA_POS_TO_WORLD_MATRIX.set(FiguraRenderer.worldToCameraPosMatrix().invert());
         }
 
@@ -201,9 +205,17 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         this.isRendering = false;
         if (this.dirty)
-            clean();
+            org.figuramc.figura.avatar.AvatarJobs.runOnMain(this::clean);
 
         return prev - Math.max(remainingComplexity[0], 0);
+    }
+
+    /** Puts changed avatar textures on the GPU; game thread only. */
+    public void uploadTextures() {
+        for (FiguraTextureSet set : textureSets)
+            set.uploadIfNeeded();
+        for (FiguraTexture texture : customTextures.values())
+            texture.uploadIfDirty(false, false);
     }
 
     protected PartCustomization setupRootCustomization(double vertOffset) {
@@ -565,7 +577,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             part.savedPartToWorldMat.set(mat);
 
             // pivot parts
-            if (allowPivotParts && part.parentType.isPivot) {
+            if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving) {
                 FiguraMod.popPushProfiler("savePivotParts");
                 FiguraVec3 pivot = custom.getPivot().copy().add(custom.getOffsetPivot());
                 pivotOffsetter.setPos(pivot);
@@ -581,7 +593,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // render children
         FiguraMod.popPushProfiler("children");
         for (FiguraModelPart child : part.children)
-            calculatePartMatrices(child);
+            if (!pivotsOnly || onPivotPath(child))
+                calculatePartMatrices(child);
 
         // reset the parent
         part.resetVanillaTransforms();
@@ -658,9 +671,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         return ret;
     }
 
-    private static final FiguraVec4 pos = FiguraVec4.of();
-    private static final FiguraVec3 normal = FiguraVec3.of();
-    private static final FiguraVec3 uv = FiguraVec3.of(0, 0, 1);
+    private final FiguraVec4 pos = FiguraVec4.of();
+    private final FiguraVec3 normal = FiguraVec3.of();
+    private final FiguraVec3 uv = FiguraVec3.of(0, 0, 1);
     private void pushToBuffer(int faceCount, VertexData vertexData, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
         int vertCount = faceCount * 4;
 

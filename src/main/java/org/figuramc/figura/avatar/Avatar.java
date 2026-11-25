@@ -131,6 +131,29 @@ public class Avatar {
     public FiguraLuaRuntime luaRuntime;
     public EntityRenderMode renderMode = EntityRenderMode.OTHER;
 
+    // drawing on a worker thread (AvatarJobs)
+    /** The draw running on a worker for this frame, if any. */
+    public volatile java.util.concurrent.Future<?> job;
+    /** Set when a worker draw failed: the avatar is drawn on the game thread from then on. */
+    public volatile boolean serialOnly;
+    /** Render tasks (items, blocks, entities, text) draw through vanilla renderers: such avatars stay on the game thread. */
+    public int renderTasks;
+
+    /**
+     * Called on the game thread before it touches this avatar's script or renderer: waits for this frame's
+     * worker draw, if one is running. Returns false when it cannot wait (the game thread is answering a call
+     * from a worker, which may be this avatar's own); the caller then has to leave the avatar alone.
+     */
+    public boolean awaitJob() {
+        java.util.concurrent.Future<?> running = job;
+        if (running == null || running.isDone() || !AvatarJobs.isMain())
+            return true;
+        if (AvatarJobs.servicing())
+            return false;
+        AvatarJobs.waitFor(running);
+        return true;
+    }
+
     public final PermissionPack.PlayerPermissionPack permissions;
 
     public final Map<String, SoundBuffer> customSounds = new HashMap<>();
@@ -258,6 +281,8 @@ public class Avatar {
     }
 
     public void tick() {
+        if (!awaitJob())
+            return;
         if (scriptError || luaRuntime == null || !loaded)
             return;
 
@@ -302,6 +327,8 @@ public class Avatar {
     }
 
     public void render(float delta) {
+        if (!awaitJob())
+            return;
         if (complexity.remaining <= 0) {
             noPermissions.add(Permissions.COMPLEXITY);
         } else {
@@ -359,6 +386,22 @@ public class Avatar {
     public Varargs run(Object toRun, Instructions limit, Object... args) {
         if (toRun instanceof String event && REPEATING_EVENTS.contains(event) && !repeatingRan.add(event) && CrowdControl.isHidden(this))
             return null;
+
+        if (job != null && AvatarJobs.isMain()) {
+            // an event nobody listens to needs no waiting for the worker
+            FiguraLuaRuntime runtime = luaRuntime;
+            if (toRun instanceof String event && runtime != null) {
+                org.figuramc.figura.lua.api.event.LuaEvent luaEvent = runtime.events.__index(event);
+                if (luaEvent == null || !luaEvent.hasFunctions())
+                    return null;
+            }
+            if (!awaitJob()) {
+                // the worker drawing this avatar is waiting for the game thread right now: run it after the draw
+                Object[] later = args;
+                events.offer(() -> run(toRun, limit, later));
+                return null;
+            }
+        }
 
         // stuff that was not run yet
         flushQueuedEvents();
@@ -555,6 +598,8 @@ public class Avatar {
     }
 
     public void render(Entity entity, float yaw, float delta, float alpha, PoseStack stack, FiguraBufferSource bufferSource, int light, int overlay, EntityModel<?> entityModel, PartFilterScheme filter, boolean translucent, boolean glowing) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
 
@@ -571,6 +616,53 @@ public class Avatar {
         render();
     }
 
+    /**
+     * Whether this avatar's draw may go to a worker thread (AvatarJobs): another player's avatar without
+     * render tasks, drawn in the world. Everything else stays on the game thread as before.
+     */
+    public boolean canDrawOnWorker() {
+        return !isHost && !serialOnly && renderTasks == 0 && loaded && renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer
+                && renderMode == EntityRenderMode.RENDER && job == null;
+    }
+
+    /** The game thread part of a worker draw: everything that reads the shared vanilla model or uses the GPU. */
+    public void prepareWorkerDraw(Entity entity, float yaw, float delta, float alpha, PoseStack stack, int light, int overlay, EntityModel<?> entityModel, PartFilterScheme filter, boolean translucent, boolean glowing) {
+        renderer.vanillaModelData.update(entityModel);
+        renderer.yaw = yaw;
+        renderer.entity = entity;
+        renderer.setupRenderer(filter, null, stack, delta, light, alpha, overlay, translucent, glowing);
+        ((org.figuramc.figura.model.rendering.ImmediateFiguraRenderer) renderer).uploadTextures();
+    }
+
+    /** Set by the entity renderer around updateMatrices when the draw may go to a worker. */
+    public static boolean deferMatrices;
+    private boolean matricesDeferred;
+
+    /** The worker part: part matrices (when left for the worker), RENDER, the model with its part callbacks, POST_RENDER. */
+    public void drawOnWorker(FiguraBufferSource bufferSource, float delta, FiguraMat4 poseMatrix) {
+        if (matricesDeferred && renderer != null) {
+            matricesDeferred = false;
+            // the same as updateMatrices: prepareWorkerDraw already read the vanilla model and the pose
+            PartFilterScheme filter = renderer.currentFilterScheme;
+            renderer.currentFilterScheme = PartFilterScheme.MODEL;
+            org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate = (org.figuramc.figura.model.rendering.ImmediateFiguraRenderer) renderer;
+            immediate.skipPivotSaving = true; // the game thread saved them already, the layers are reading them
+            try {
+                renderer.updateMatrices();
+            } finally {
+                immediate.skipPivotSaving = false;
+                renderer.currentFilterScheme = filter;
+            }
+        }
+        renderEvent(delta, poseMatrix);
+        FiguraRenderer r = renderer;
+        if (r != null && loaded) {
+            r.bufferSource = bufferSource;
+            render();
+        }
+        postRenderEvent(delta, poseMatrix);
+    }
+
     /** Whether a world pass would draw anything; most avatars have no world-parented parts at all. */
     public boolean hasWorldParts() {
         return renderer != null && loaded && renderer.hasSeparateParts(ParentType.World);
@@ -583,6 +675,8 @@ public class Avatar {
     }
 
     public synchronized void worldRender(Entity entity, double camX, double camY, double camZ, PoseStack stack, FiguraBufferSource bufferSource, int lightFallback, float tickDelta, EntityRenderMode mode) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
 
@@ -608,7 +702,7 @@ public class Avatar {
     }
 
     public void capeRender(Entity entity, FiguraBufferSource bufferSource, PoseStack stack, int light, float tickDelta, ModelPart cloak) {
-        if (renderer == null || !loaded)
+        if (renderer == null || !loaded || !renderer.hasSeparateParts(ParentType.Cape) || !awaitJob())
             return;
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
@@ -630,7 +724,7 @@ public class Avatar {
     }
 
     public void elytraRender(Entity entity, FiguraBufferSource bufferSource, PoseStack stack, int light, float tickDelta, EntityModel<?> model) {
-        if (renderer == null || !loaded)
+        if (renderer == null || !loaded || !(renderer.hasSeparateParts(ParentType.LeftElytra) || renderer.hasSeparateParts(ParentType.RightElytra)) || !awaitJob())
             return;
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
@@ -660,6 +754,8 @@ public class Avatar {
     }
 
     public void firstPersonWorldRender(Entity watcher, FiguraBufferSource bufferSource, PoseStack matrices, Camera camera, float tickDelta) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
 
@@ -676,6 +772,8 @@ public class Avatar {
     }
 
     public void firstPersonRender(PoseStack stack, FiguraBufferSource bufferSource, Player player, PlayerModel playerModel, ModelPart arm, int light, float tickDelta) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
 
@@ -712,6 +810,8 @@ public class Avatar {
     }
 
     public void hudRender(PoseStack stack, FiguraBufferSource bufferSource, Entity entity, float tickDelta) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
 
@@ -738,6 +838,8 @@ public class Avatar {
 
     // the pose stack already holds the skull's place, rotation and mirror, applied by vanilla since 26.x
     public boolean skullRender(PoseStack stack, FiguraBufferSource bufferSource, int light) {
+        if (!awaitJob())
+            return false;
         if (renderer == null || !loaded || !renderer.interceptRendersIntoFigura)
             return false;
 
@@ -763,6 +865,8 @@ public class Avatar {
     }
 
     public boolean headRender(PoseStack stack, FiguraBufferSource bufferSource, int light, boolean useComplexity) {
+        if (!awaitJob())
+            return false;
         if (renderer == null || !loaded)
             return false;
 
@@ -793,6 +897,8 @@ public class Avatar {
     }
 
     public boolean submitPortraitDraw(GuiGraphicsExtractor gui, Identifier fallback, int x, int y, int size, float modelScale, boolean upsideDown) {
+        if (!awaitJob())
+            return false;
         if (!Configs.AVATAR_PORTRAIT.value || renderer == null || !loaded)
             return false;
 
@@ -833,6 +939,8 @@ public class Avatar {
     }
 
     public boolean renderHeadForPortrait(FiguraBufferSource buffer, PoseStack stack, int light, float modelScale, boolean upsideDown) {
+        if (!awaitJob())
+            return false;
         stack.pushPose();
         stack.scale(2, 2, 2); // i have no clue why it's exactly 2x smaller than it should be
         //stack.scale(modelScale, modelScale * (upsideDown ? 1 : -1), modelScale);
@@ -863,6 +971,8 @@ public class Avatar {
     }
 
     public boolean renderArrow(PoseStack stack, FiguraBufferSource bufferSource, float delta, int light) {
+        if (!awaitJob())
+            return false;
         if (renderer == null || !loaded)
             return false;
 
@@ -885,6 +995,8 @@ public class Avatar {
     }
 
     public boolean renderTrident(PoseStack stack, FiguraBufferSource bufferSource, float delta, int light) {
+        if (!awaitJob())
+            return false;
         if (renderer == null || !loaded)
             return false;
 
@@ -911,6 +1023,8 @@ public class Avatar {
     }
 
     public boolean item(PoseStack stack, FiguraBufferSource bufferSource, FiguraModelPart part, int light, int overlay) {
+        if (!awaitJob())
+            return false;
         if (!isItemPart(part))
             return false;
 
@@ -969,8 +1083,29 @@ public class Avatar {
     }
 
     public void updateMatrices(EntityModel<?> entityModel, PoseStack stack) {
+        if (!awaitJob())
+            return;
         if (renderer == null || !loaded)
             return;
+        if (deferMatrices && AvatarJobs.canDispatch() && canDrawOnWorker() && renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate) {
+            // the full pass is done by the worker draw (drawOnWorker); the layers drawn right after this
+            // (armor, held items, parrots...) only need the pivots, so only the parts leading to them are walked here
+            matricesDeferred = true;
+            renderer.pivotCustomizations.values().forEach(Queue::clear);
+            if (!renderer.hasPivotParts())
+                return;
+            renderer.vanillaModelData.update(entityModel);
+            renderer.currentFilterScheme = PartFilterScheme.MODEL;
+            renderer.setMatrices(stack);
+            immediate.pivotsOnly = true;
+            try {
+                renderer.updateMatrices();
+            } finally {
+                immediate.pivotsOnly = false;
+            }
+            return;
+        }
+        matricesDeferred = false;
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
         FiguraMod.pushProfiler(this);
@@ -990,6 +1125,8 @@ public class Avatar {
 
 
     public void applyAnimations() {
+        if (!awaitJob())
+            return;
         if (!loaded || scriptError)
             return;
 
@@ -1025,6 +1162,8 @@ public class Avatar {
      * also closes and stops this avatar sounds
      */
     public void clean() {
+        if (!awaitJob())
+            return;
         cleaned = true;
         if (renderer != null)
             renderer.invalidate();

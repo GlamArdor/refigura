@@ -24,6 +24,11 @@ public final class FiguraSubmitter {
     private FiguraSubmitter() {
     }
 
+    /** Whether an avatar is being drawn right now (an entity drawn by an avatar's render task). */
+    public static boolean isNested() {
+        return depth > 0;
+    }
+
     public static <S> void submit(OrderedSubmitNodeCollector collector, Avatar avatar, S state, TriFunction<Avatar, S, FiguraBufferSource, Void> renderer) {
         if (avatar == null)
             return;

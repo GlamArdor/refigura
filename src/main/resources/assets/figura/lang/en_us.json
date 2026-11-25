@@ -1881,5 +1881,7 @@
     "figura.toast.reload_target": "Reloading the avatar of %s",
     "figura.toast.blocked": "%s is blocked",
     "figura.toast.unblocked": "%s is no longer blocked",
-    "figura.toast.nobody_targeted": "Nobody in sight"
+    "figura.toast.nobody_targeted": "Nobody in sight",
+    "figura.config.parallel_avatars": "Draw Avatars On All Cores",
+    "figura.config.parallel_avatars.tooltip": "Scripts and models of other players' avatars run on several CPU cores at once instead of one. Avatars with render tasks (items, blocks, text) and your own avatar stay on the main thread"
 }

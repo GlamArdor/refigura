@@ -11,5 +11,5 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(HumanoidArmorLayer.class)
 public interface HumanoidArmorLayerAccessor<S extends HumanoidRenderState, M extends HumanoidModel<S>, A extends HumanoidModel<S>> {
     @Invoker("usesInnerModel")
-    boolean usesInnerModel(EquipmentSlot armorSlot);
+    boolean figura$usesInnerModel(EquipmentSlot armorSlot);
 }

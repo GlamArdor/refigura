@@ -162,6 +162,9 @@ public class LuaTypeManager {
             private final boolean[] requiredNotNil = getRequiredNotNil(method);
             // the conversion for each parameter, worked out once instead of switching on its class name per call
             private final int[] kinds = argumentKinds(argumentTypes);
+            // off the game thread (an avatar drawn on a worker), this call is carried over to the game thread
+            private final boolean mainOnly = ThreadSafety.mainOnly(method);
+            private final boolean tolerant = ThreadSafety.tolerant(method);
 
             @Override
             public Varargs invoke(Varargs args) {
@@ -250,10 +253,32 @@ public class LuaTypeManager {
 
                 // Invoke the wrapped method
                 Object result;
-                try {
-                    result = method.invoke(caller, actualArgs);
-                } catch (IllegalAccessException | InvocationTargetException e) {
-                    throw e.getCause() instanceof LuaError l ? l : new LuaError(e.getCause());
+                if (!org.figuramc.figura.avatar.AvatarJobs.isMain() && (mainOnly || tolerant)) {
+                    Object target = caller;
+                    Object[] callArgs = actualArgs.clone();
+                    if (!tolerant)
+                        org.figuramc.figura.avatar.AvatarJobs.countCarried(method);
+                    try {
+                        result = tolerant
+                                ? method.invoke(target, callArgs)
+                                : org.figuramc.figura.avatar.AvatarJobs.callOnMain(() -> method.invoke(target, callArgs));
+                    } catch (InvocationTargetException e) {
+                        if (tolerant)
+                            return LuaValue.NIL;
+                        throw e.getCause() instanceof LuaError l ? l : new LuaError(e.getCause());
+                    } catch (LuaError e) {
+                        throw e;
+                    } catch (Exception e) {
+                        if (tolerant)
+                            return LuaValue.NIL;
+                        throw new LuaError(e);
+                    }
+                } else {
+                    try {
+                        result = method.invoke(caller, actualArgs);
+                    } catch (IllegalAccessException | InvocationTargetException e) {
+                        throw e.getCause() instanceof LuaError l ? l : new LuaError(e.getCause());
+                    }
                 }
 
                 // Convert the return value

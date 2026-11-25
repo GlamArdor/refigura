@@ -29,5 +29,7 @@
     "figura.toast.reload_target": "Перезагружаю аватар %s",
     "figura.toast.blocked": "%s заблокирован",
     "figura.toast.unblocked": "%s больше не заблокирован",
-    "figura.toast.nobody_targeted": "Никого в прицеле"
+    "figura.toast.nobody_targeted": "Никого в прицеле",
+    "figura.config.parallel_avatars": "Аватары на всех ядрах",
+    "figura.config.parallel_avatars.tooltip": "Скрипты и модели чужих аватаров считаются на нескольких ядрах процессора сразу, а не на одном. Аватары с предметами, блоками и текстом в модели и свой аватар остаются в основном потоке"
 }

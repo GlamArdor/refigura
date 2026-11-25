@@ -1255,6 +1255,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public FiguraModelPart setParentType(String parent) {
         ParentType oldParent = this.parentType;
         this.parentType = ParentType.get(parent);
+        if (owner.renderer != null && (oldParent.isPivot || this.parentType.isPivot))
+            owner.renderer.invalidatePivots();
 
         if ((oldParent.isSeparate || this.parentType.isSeparate) && oldParent != this.parentType)
             owner.renderer.sortParts();
@@ -1485,6 +1487,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public FiguraModelPart addChild(@LuaNotNil FiguraModelPart part) {
         if (part == this)
             throw new LuaError("Fractal, cannot parent part to itself");
+        if (owner.renderer != null)
+            owner.renderer.invalidatePivots();
 
         FiguraModelPart parent = this.parent;
         while (parent != null) {

@@ -91,6 +91,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 						player.snapTo(-7 + col * 2 + 0.5, -60, 5.5 + row * 2.5, 180, 0);
 						player.yBodyRot = player.yBodyRotO = 180;
 						player.yHeadRot = player.yHeadRotO = 180;
+						// held items and armor: the layers that read avatar pivots while the avatar is drawn on a worker
+						player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD));
+						player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
+						if (index % 2 == 0)
+							player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_HELMET));
 						mc.level.addEntity(player);
 						// the trust a friend on the server would get; the default level stops heavy scripts
 						org.figuramc.figura.permissions.PermissionManager.setDefaultFor(id, org.figuramc.figura.permissions.Permissions.Category.MAX);
@@ -136,6 +141,50 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.info(String.format(Locale.ROOT, "  cost %.2f ms/frame  %s (%s)", e.getValue()[0] / 1e6 / Math.max(1, frames), who, a == null ? "?" : a.name));
 			}
 			log.info(String.format(Locale.ROOT, "fps with %d avatars in view: %.0f", ids.size(), crowdFps));
+			{
+				int tasks = 0, failed = 0;
+				for (UUID id : ids) {
+					Avatar a = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(id));
+					if (a == null) continue;
+					if (a.serialOnly) failed++;
+					else if (a.renderTasks > 0) tasks++;
+				}
+				log.check("no avatar failed on a worker thread (" + (ids.size() - tasks - failed) + " on workers, " + tasks + " with render tasks on the game thread)", failed == 0);
+			}
+			if ("crowd".equals(System.getProperty("figuratest.only"))) {
+				// a quiet stretch with the whole crowd in view, for the profiler
+				log.info("profile window from " + java.time.LocalTime.now());
+				log.info(String.format(Locale.ROOT, "fps over the window: %.0f", fps(ctx, 15000)));
+				log.info("profile window to " + java.time.LocalTime.now());
+				// the same crowd with and without worker threads, by turns, so both see the same machine load
+				for (int round = 0; round < 3; round++) {
+					for (boolean parallel : new boolean[]{false, true}) {
+						ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = parallel);
+						ctx.waitTicks(20);
+						// the game thread's CPU time per frame: what limits the frame rate, and not skewed by other programs
+						long thread = ctx.computeOnClient(mc -> Thread.currentThread().threadId());
+						var mx = java.lang.management.ManagementFactory.getThreadMXBean();
+						long cpu0 = mx.getThreadCpuTime(thread), f0 = org.figuramc.figura.FiguraMod.frames;
+						long w0 = org.figuramc.figura.avatar.AvatarJobs.waitedNanos, l0 = org.figuramc.figura.avatar.AvatarJobs.longestJobNanos, p0 = org.figuramc.figura.avatar.AvatarJobs.passes;
+						double f = fps(ctx, 5000);
+						long abFrames = Math.max(1, org.figuramc.figura.FiguraMod.frames - f0);
+						double cpuPerFrame = (mx.getThreadCpuTime(thread) - cpu0) / 1e6 / abFrames;
+						long p = Math.max(1, org.figuramc.figura.avatar.AvatarJobs.passes - p0);
+						if (round == 0)
+							ctx.takeScreenshot(parallel ? "figura-ab-parallel" : "figura-ab-serial");
+						log.info(String.format(Locale.ROOT, "  %s: %.0f fps, game thread %.2f ms CPU per frame, waits %.2f ms for workers, slowest job %.2f ms",
+								parallel ? "all cores  " : "one thread ", f, cpuPerFrame,
+								(org.figuramc.figura.avatar.AvatarJobs.waitedNanos - w0) / 1e6 / p, (org.figuramc.figura.avatar.AvatarJobs.longestJobNanos - l0) / 1e6 / p));
+					}
+				}
+				ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = true);
+				var carried = new ArrayList<>(org.figuramc.figura.avatar.AvatarJobs.CARRIED.entrySet());
+				carried.sort((a, b) -> Long.compare(b.getValue().sum(), a.getValue().sum()));
+				for (var e : carried.subList(0, Math.min(15, carried.size())))
+					log.info("  carried to the game thread: " + e.getKey() + " x" + e.getValue().sum());
+				log.finish();
+				return;
+			}
 
 			ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.CROWD_MAX_AVATARS.value = 12);
 			ctx.waitTicks(40);

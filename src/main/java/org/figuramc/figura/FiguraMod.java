@@ -167,27 +167,33 @@ public class FiguraMod {
     // -- profiler -- //
 
     public static void pushProfiler(String name) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().push(name);
     }
 
     public static void pushProfiler(Avatar avatar) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().push(avatar.entityName.isBlank() ? avatar.owner.toString() : avatar.entityName);
     }
 
     public static void popPushProfiler(String name) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().popPush(name);
     }
 
     public static void popProfiler() {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().pop();
     }
 
     public static <T> T popReturnProfiler(T var) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return var;
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().pop();
         return var;
     }
 
     public static void popProfiler(int times) {
+        if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         var profiler = ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler();
         for (int i = 0; i < times; i++)
             profiler.pop();

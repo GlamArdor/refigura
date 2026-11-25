@@ -381,11 +381,15 @@ public class PartCustomization {
 
     public static final PoseStack GLOBAL_CUSTOMIZATION_POSE_STACK = new PoseStack();
 
+    // one per thread: avatars are drawn on worker threads too
+    private static final ThreadLocal<PoseStack> THREAD_POSE_STACK = ThreadLocal.withInitial(PoseStack::new);
+
     public PoseStack copyIntoGlobalPoseStack() {
         recalculate();
-        positionMatrix.copyDataTo(GLOBAL_CUSTOMIZATION_POSE_STACK.last().pose());
-        normalMatrix.copyDataTo(GLOBAL_CUSTOMIZATION_POSE_STACK.last().normal());
-        return GLOBAL_CUSTOMIZATION_POSE_STACK;
+        PoseStack stack = org.figuramc.figura.avatar.AvatarJobs.isMain() ? GLOBAL_CUSTOMIZATION_POSE_STACK : THREAD_POSE_STACK.get();
+        positionMatrix.copyDataTo(stack.last().pose());
+        normalMatrix.copyDataTo(stack.last().normal());
+        return stack;
     }
 
     public enum PartType {

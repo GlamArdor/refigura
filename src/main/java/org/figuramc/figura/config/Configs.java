@@ -72,7 +72,8 @@ public class Configs {
             CROWD_CONTROL = new ConfigType.BoolConfig("crowd_control", PERFORMANCE, true),
             CROWD_SKIP_BEHIND = new ConfigType.BoolConfig("crowd_skip_behind", PERFORMANCE, true),
             CROWD_ADAPTIVE = new ConfigType.BoolConfig("crowd_adaptive", PERFORMANCE, false),
-            SKIP_SHADOW_PASS = new ConfigType.BoolConfig("skip_shadow_pass", PERFORMANCE, true);
+            SKIP_SHADOW_PASS = new ConfigType.BoolConfig("skip_shadow_pass", PERFORMANCE, true),
+            PARALLEL_AVATARS = new ConfigType.BoolConfig("parallel_avatars", PERFORMANCE, true);
     public static final ConfigType.PositiveIntConfig
             CROWD_DISTANCE = new ConfigType.PositiveIntConfig("crowd_distance", PERFORMANCE, 64),
             CROWD_MAX_AVATARS = new ConfigType.PositiveIntConfig("crowd_max_avatars", PERFORMANCE, 32),

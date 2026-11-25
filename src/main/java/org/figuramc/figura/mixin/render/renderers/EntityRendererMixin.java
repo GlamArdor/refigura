@@ -76,15 +76,31 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         boolean hasCustom = custom != null && avatar.permissions.get(Permissions.NAMEPLATE_EDIT) == 1;
 
         Component name = player.nameTag;
-        Component replacement = hasCustom && custom.getJson() != null ? custom.getJson().copy() : name;
-        replacement = TextUtils.replaceInText(replacement, "\\$\\{name\\}", name);
+        Component json = hasCustom ? custom.getJson() : null;
+        // the text replacing walks and rebuilds the whole component every frame for every player; the
+        // inputs rarely change, so the last result per entity is kept
+        org.figuramc.figura.utils.NameCache cached = org.figuramc.figura.utils.NameCache.CACHE.get(player.id);
+        Component replacement;
+        if (cached != null && cached.json() == json && cached.name().equals(name)) {
+            replacement = cached.replacement();
+        } else {
+            replacement = json != null ? json.copy() : name;
+            replacement = TextUtils.replaceInText(replacement, "\\$\\{name\\}", name);
+            cached = null;
+        }
+        Component named = replacement;
 
         Entity entity = Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.getEntity(player.id);
         if (entity != null) // null while dead
             replacement = Badges.appendBadges(replacement, entity.getUUID(), config > 1);
 
-        return TextUtils.replaceInText(text, "\\b" + Pattern.quote(name.getString()) + "\\b", replacement);
+        if (cached != null && cached.text().equals(text) && cached.badged().equals(replacement))
+            return cached.result();
+        Component result = TextUtils.replaceInText(text, "\\b" + Pattern.quote(name.getString()) + "\\b", replacement);
+        org.figuramc.figura.utils.NameCache.put(player.id, new org.figuramc.figura.utils.NameCache(json, name, named, text, replacement, result));
+        return result;
     }
+
 
     @ModifyArg(method = "submitNameDisplay(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;I)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitNameTag(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/phys/Vec3;ILnet/minecraft/network/chat/Component;ZILnet/minecraft/client/renderer/state/level/CameraRenderState;)V", ordinal = 0), index = 6)
     private CameraRenderState figura$tagScoreCamera(CameraRenderState camera, @Local(argsOnly = true) EntityRenderState state) {

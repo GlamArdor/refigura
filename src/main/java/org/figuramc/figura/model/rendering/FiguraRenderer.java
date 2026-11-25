@@ -65,7 +65,7 @@ public abstract class FiguraRenderer {
     protected final List<FiguraTextureSet> textureSets = new ArrayList<>();
     public final HashMap<String, FiguraTexture> textures = new HashMap<>();
     public final HashMap<String, FiguraTexture> customTextures = new HashMap<>();
-    protected static int shouldRenderPivots;
+    protected int shouldRenderPivots;
     public boolean allowMatrixUpdate = false;
     public boolean allowHiddenTransforms = true;
     public boolean interceptRendersIntoFigura = true;
@@ -163,6 +163,41 @@ public abstract class FiguraRenderer {
     public void sortParts() {
         separatedParts.clear();
         _sortParts(root);
+        hasPivots = null;
+    }
+
+    private volatile Boolean hasPivots;
+    /** Parts that are pivots or have one below them: what a pivots-only matrix pass has to walk. */
+    private volatile java.util.Set<FiguraModelPart> pivotPath = java.util.Set.of();
+
+    /** Whether any part is a pivot (items, armor, parrots... are placed by it), cached until the parts change. */
+    public boolean hasPivotParts() {
+        Boolean known = hasPivots;
+        if (known == null) {
+            java.util.Set<FiguraModelPart> path = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            if (root != null)
+                collectPivotPath(root, path);
+            pivotPath = path;
+            hasPivots = known = !path.isEmpty();
+        }
+        return known;
+    }
+
+    public boolean onPivotPath(FiguraModelPart part) {
+        return pivotPath.contains(part);
+    }
+
+    public void invalidatePivots() {
+        hasPivots = null;
+    }
+
+    private static boolean collectPivotPath(FiguraModelPart part, java.util.Set<FiguraModelPart> path) {
+        boolean any = part.parentType.isPivot;
+        for (FiguraModelPart child : part.children)
+            any |= collectPivotPath(child, path);
+        if (any)
+            path.add(part);
+        return any;
     }
 
     private void _sortParts(FiguraModelPart part) {

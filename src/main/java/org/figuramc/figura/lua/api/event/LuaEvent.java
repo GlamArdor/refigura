@@ -42,6 +42,11 @@ public class LuaEvent {
         this.piped = piped;
     }
 
+    /** Whether calling this event would run anything (read from other threads, hence the concurrent deques). */
+    public boolean hasFunctions() {
+        return !functions.isEmpty() || !queue.isEmpty();
+    }
+
     // Add all waiting functions from the queues
     protected void flushQueue() {
         for (LuaFunction function : removalQueue)

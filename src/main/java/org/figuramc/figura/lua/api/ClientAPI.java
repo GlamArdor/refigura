@@ -59,7 +59,7 @@ import java.util.stream.Collectors;
 public class ClientAPI {
 
     public static final ClientAPI INSTANCE = new ClientAPI();
-    private static final HashMap<String, Boolean> LOADED_MODS = new HashMap<>();
+    private static final java.util.Map<String, Boolean> LOADED_MODS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final boolean HAS_IRIS = PlatformUtils.isModLoaded("iris") || PlatformUtils.isModLoaded("oculus"); // separated to avoid indexing the list every frame
     public static final Supplier<Boolean> OPTIFINE_LOADED = Suppliers.memoize(() ->
     {

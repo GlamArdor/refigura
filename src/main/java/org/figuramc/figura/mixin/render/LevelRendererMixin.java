@@ -39,6 +39,17 @@ public abstract class LevelRendererMixin {
     @org.spongepowered.asm.mixin.Unique
     private final Minecraft minecraft = Minecraft.getInstance();
 
+    // avatars of other players are drawn on worker threads during the entity pass (AvatarJobs)
+    @Inject(method = "submitEntities", at = @At("HEAD"))
+    private void figura$beginWorldPass(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector collector, CallbackInfo ci) {
+        org.figuramc.figura.avatar.AvatarJobs.beginWorldPass();
+    }
+
+    @Inject(method = "submitEntities", at = @At("RETURN"))
+    private void figura$endWorldPass(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector collector, CallbackInfo ci) {
+        org.figuramc.figura.avatar.AvatarJobs.endWorldPass();
+    }
+
     // per entity: render mode, outline colour, and the avatar's world parts
     @Inject(method = "submitEntities", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;submit(Lnet/minecraft/client/renderer/entity/state/EntityRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;DDDLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V"))
     private void figura$beforeEntity(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector collector, CallbackInfo ci, @Local EntityRenderState state) {
