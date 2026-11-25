@@ -627,15 +627,28 @@ public class Avatar {
 
     /** The game thread part of a worker draw: everything that reads the shared vanilla model or uses the GPU. */
     public void prepareWorkerDraw(Entity entity, float yaw, float delta, float alpha, PoseStack stack, int light, int overlay, EntityModel<?> entityModel, PartFilterScheme filter, boolean translucent, boolean glowing) {
+        org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate = (org.figuramc.figura.model.rendering.ImmediateFiguraRenderer) renderer;
         renderer.vanillaModelData.update(entityModel);
         renderer.yaw = yaw;
         renderer.entity = entity;
-        renderer.setupRenderer(filter, null, stack, delta, light, alpha, overlay, translucent, glowing);
-        ((org.figuramc.figura.model.rendering.ImmediateFiguraRenderer) renderer).uploadTextures();
+        renderer.setupRenderer(PartFilterScheme.MODEL, null, stack, delta, light, alpha, overlay, translucent, glowing);
+        immediate.uploadTextures();
+
+        // the full matrix pass is left to the worker (drawOnWorker); the layers drawn right after this
+        // (armor, held items, parrots...) need the pivots now, so only the parts leading to them are walked here
+        matricesDeferred = true;
+        renderer.pivotCustomizations.values().forEach(Queue::clear);
+        if (renderer.hasPivotParts()) {
+            immediate.pivotsOnly = true;
+            try {
+                renderer.updateMatrices();
+            } finally {
+                immediate.pivotsOnly = false;
+            }
+        }
+        renderer.currentFilterScheme = filter;
     }
 
-    /** Set by the entity renderer around updateMatrices when the draw may go to a worker. */
-    public static boolean deferMatrices;
     private boolean matricesDeferred;
 
     /** The worker part: part matrices (when left for the worker), RENDER, the model with its part callbacks, POST_RENDER. */
@@ -1087,24 +1100,6 @@ public class Avatar {
             return;
         if (renderer == null || !loaded)
             return;
-        if (deferMatrices && AvatarJobs.canDispatch() && canDrawOnWorker() && renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate) {
-            // the full pass is done by the worker draw (drawOnWorker); the layers drawn right after this
-            // (armor, held items, parrots...) only need the pivots, so only the parts leading to them are walked here
-            matricesDeferred = true;
-            renderer.pivotCustomizations.values().forEach(Queue::clear);
-            if (!renderer.hasPivotParts())
-                return;
-            renderer.vanillaModelData.update(entityModel);
-            renderer.currentFilterScheme = PartFilterScheme.MODEL;
-            renderer.setMatrices(stack);
-            immediate.pivotsOnly = true;
-            try {
-                renderer.updateMatrices();
-            } finally {
-                immediate.pivotsOnly = false;
-            }
-            return;
-        }
         matricesDeferred = false;
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);

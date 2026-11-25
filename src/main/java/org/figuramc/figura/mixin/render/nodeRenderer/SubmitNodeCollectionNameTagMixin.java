@@ -86,14 +86,15 @@ public class SubmitNodeCollectionNameTagMixin {
         int textColor = ARGB.color(Math.max((backgroundAlpha + 0.75F) * 0.5F, 0.5F), -1);
         int outline = custom.outline ? (custom.outlineColor != null ? custom.outlineColor : 0x202020) | 0xFF000000 : 0;
 
-        List<Component> lines = wholeName ? TextUtils.splitText(name, "\r?\n") : List.of(name);
-        for (int i = 0; i < lines.size(); i++) {
-            Component line = lines.get(i);
-            if (line.getString().isEmpty())
+        // split, measured and ordered once per text (NameplateLayout), not every frame
+        org.figuramc.figura.utils.NameplateLayout layout = org.figuramc.figura.utils.NameplateLayout.of(name, wholeName, font);
+        int count = layout.lines().length;
+        for (int i = 0; i < count; i++) {
+            if (layout.strings()[i].isEmpty())
                 continue;
-            float x = -font.width(line) / 2f;
-            float y = offset + (font.lineHeight + 1) * (i - lines.size() + 1);
-            var text = line.getVisualOrderText();
+            float x = -layout.widths()[i] / 2f;
+            float y = offset + (font.lineHeight + 1) * (i - count + 1);
+            var text = layout.lines()[i];
             if (seeThrough) {
                 figura$part(new TextFeatureRenderer.Submit(pose, Font.DisplayMode.NORMAL, LightCoordsUtil.lightCoordsWithEmission(light, 2),
                         new TextFeatureRenderer.Content.Text(x, y, text, custom.shadow, -1, 0, outline)));

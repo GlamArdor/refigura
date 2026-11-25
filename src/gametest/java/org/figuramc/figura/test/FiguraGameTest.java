@@ -154,29 +154,88 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			if ("crowd".equals(System.getProperty("figuratest.only"))) {
 				// a quiet stretch with the whole crowd in view, for the profiler
 				log.info("profile window from " + java.time.LocalTime.now());
+				long v0 = org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.BULK_VERTICES.sum() + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.REPLAYED_VERTICES.sum();
+				long fr0 = org.figuramc.figura.FiguraMod.frames;
 				log.info(String.format(Locale.ROOT, "fps over the window: %.0f", fps(ctx, 15000)));
+				long v1 = org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.BULK_VERTICES.sum() + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.REPLAYED_VERTICES.sum();
+				log.info("avatar vertices per frame: " + (v1 - v0) / Math.max(1, org.figuramc.figura.FiguraMod.frames - fr0));
 				log.info("profile window to " + java.time.LocalTime.now());
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
-				for (int round = 0; round < 3; round++) {
-					for (boolean parallel : new boolean[]{false, true}) {
-						ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = parallel);
-						ctx.waitTicks(20);
+				// each way of drawing by turns, several rounds, so all of them see the same machine load
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua"};
+				int rounds = Integer.getInteger("figuratest.rounds", 3);
+				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
+				for (int round = 0; round < rounds; round++) {
+					for (int mode = 0; mode < modes.length; mode++) {
+						int m = mode;
+						ctx.runOnClient(mc -> {
+							org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = m >= 1;
+							org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.bulkCopy = m >= 2;
+							org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.legacyReplay = m < 2;
+							CrowdModes.setCompiledLua(m >= 3);
+						});
+						ctx.waitTicks(5);
+						ctx.waitFor(mc -> AvatarManager.getLoadedAvatars().stream().allMatch(a -> a.loaded), 2400);
+						// compiled scripts are new classes after every reload: give the JIT time to compile them
+						ctx.waitTicks(m == 3 || m == 0 ? 200 : 40);
+						if (round == 0) {
+							long compiledNow = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatars().stream().filter(a -> a.luaRuntime != null && a.luaRuntime.compiled).count());
+							long errors = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatars().stream().filter(a -> a.scriptError).count());
+							log.info("  " + modes[mode] + ": " + compiledNow + " avatars with compiled scripts, " + errors + " with script errors");
+						}
 						// the game thread's CPU time per frame: what limits the frame rate, and not skewed by other programs
 						long thread = ctx.computeOnClient(mc -> Thread.currentThread().threadId());
 						var mx = java.lang.management.ManagementFactory.getThreadMXBean();
 						long cpu0 = mx.getThreadCpuTime(thread), f0 = org.figuramc.figura.FiguraMod.frames;
+						long e0 = org.figuramc.figura.avatar.AvatarJobs.entityPassNanos, ep0 = org.figuramc.figura.avatar.AvatarJobs.entityPasses;
 						long w0 = org.figuramc.figura.avatar.AvatarJobs.waitedNanos, l0 = org.figuramc.figura.avatar.AvatarJobs.longestJobNanos, p0 = org.figuramc.figura.avatar.AvatarJobs.passes;
 						double f = fps(ctx, 5000);
 						long abFrames = Math.max(1, org.figuramc.figura.FiguraMod.frames - f0);
 						double cpuPerFrame = (mx.getThreadCpuTime(thread) - cpu0) / 1e6 / abFrames;
-						long p = Math.max(1, org.figuramc.figura.avatar.AvatarJobs.passes - p0);
+						long p = org.figuramc.figura.avatar.AvatarJobs.passes - p0;
+						double wait = p == 0 ? 0 : (org.figuramc.figura.avatar.AvatarJobs.waitedNanos - w0) / 1e6 / p;
+						double job = p == 0 ? 0 : (org.figuramc.figura.avatar.AvatarJobs.longestJobNanos - l0) / 1e6 / p;
 						if (round == 0)
-							ctx.takeScreenshot(parallel ? "figura-ab-parallel" : "figura-ab-serial");
-						log.info(String.format(Locale.ROOT, "  %s: %.0f fps, game thread %.2f ms CPU per frame, waits %.2f ms for workers, slowest job %.2f ms",
-								parallel ? "all cores  " : "one thread ", f, cpuPerFrame,
-								(org.figuramc.figura.avatar.AvatarJobs.waitedNanos - w0) / 1e6 / p, (org.figuramc.figura.avatar.AvatarJobs.longestJobNanos - l0) / 1e6 / p));
+							ctx.takeScreenshot("figura-mode-" + mode);
+						fpsSum[mode] += f;
+						cpuSum[mode] += cpuPerFrame;
+						waitSum[mode] += wait;
+						jobSum[mode] += job;
+						double pass = (org.figuramc.figura.avatar.AvatarJobs.entityPassNanos - e0) / 1e6 / Math.max(1, org.figuramc.figura.avatar.AvatarJobs.entityPasses - ep0);
+						passSum[mode] += pass;
+						log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms", modes[mode], f, 1000 / f, pass, wait, job));
 					}
 				}
+				log.info("vertices copied as bytes: " + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.BULK_VERTICES.sum()
+						+ ", written one by one: " + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.REPLAYED_VERTICES.sum());
+				// compiled scripts are new classes that the JVM compiles only after enough calls: once more after a minute
+				for (boolean compiledLua : new boolean[]{true, false}) {
+					ctx.runOnClient(mc -> {
+						org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = true;
+						org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.bulkCopy = true;
+						org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.legacyReplay = false;
+						CrowdModes.setCompiledLua(compiledLua);
+					});
+					ctx.waitTicks(5);
+					ctx.waitFor(mc -> AvatarManager.getLoadedAvatars().stream().allMatch(a -> a.loaded), 2400);
+					ctx.waitTicks(compiledLua ? 1200 : 200);
+					long e0 = org.figuramc.figura.avatar.AvatarJobs.entityPassNanos, ep0 = org.figuramc.figura.avatar.AvatarJobs.entityPasses;
+					long l0 = org.figuramc.figura.avatar.AvatarJobs.longestJobNanos, p0 = org.figuramc.figura.avatar.AvatarJobs.passes;
+					double f = fps(ctx, 8000);
+					log.info(String.format(Locale.ROOT, "  after warm-up, %s: %.0f fps (%.1f ms/frame), entity pass %.2f ms, slowest job %.2f ms",
+							compiledLua ? "compiled Lua   " : "interpreted Lua", f, 1000 / f,
+							(org.figuramc.figura.avatar.AvatarJobs.entityPassNanos - e0) / 1e6 / Math.max(1, org.figuramc.figura.avatar.AvatarJobs.entityPasses - ep0),
+							(org.figuramc.figura.avatar.AvatarJobs.longestJobNanos - l0) / 1e6 / Math.max(1, org.figuramc.figura.avatar.AvatarJobs.passes - p0)));
+				}
+				log.info("averages over " + rounds + " rounds:");
+				for (int mode = 0; mode < modes.length; mode++)
+					log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms",
+							modes[mode], fpsSum[mode] / rounds, 1000 * rounds / fpsSum[mode], passSum[mode] / rounds, waitSum[mode] / rounds, jobSum[mode] / rounds));
+				ctx.runOnClient(mc -> {
+					org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.bulkCopy = true;
+					org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.legacyReplay = false;
+					CrowdModes.setCompiledLua(true);
+				});
 				ctx.runOnClient(mc -> org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = true);
 				var carried = new ArrayList<>(org.figuramc.figura.avatar.AvatarJobs.CARRIED.entrySet());
 				carried.sort((a, b) -> Long.compare(b.getValue().sum(), a.getValue().sum()));

@@ -22,6 +22,15 @@ public class PathUtils {
     }
 
     public static Path getWorkingDirectory(LuaFunction debugGetinfo) {
+        return getWorkingDirectory(debugGetinfo, null);
+    }
+
+    /** @param compiledSource the calling script when it is compiled (debug.getinfo cannot see compiled code) */
+    public static Path getWorkingDirectory(LuaFunction debugGetinfo, String compiledSource) {
+        if (compiledSource != null) {
+            Path path = new PermissivePath("/" + compiledSource);
+            return path.getNameCount() > 1 ? path.resolve("../").normalize() : PermissivePath.ROOT;
+        }
         // Navigate up the stack trace and grab the first non-Java source
         int i=1;
         String file = "";

@@ -92,7 +92,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
 
         Entity entity = Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.getEntity(player.id);
         if (entity != null) // null while dead
-            replacement = Badges.appendBadges(replacement, entity.getUUID(), config > 1);
+            replacement = Badges.appendBadgesCached(replacement, entity.getUUID(), config > 1);
 
         if (cached != null && cached.text().equals(text) && cached.badged().equals(replacement))
             return cached.result();

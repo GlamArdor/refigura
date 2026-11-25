@@ -50,7 +50,9 @@ public class ItemStackAPI {
     public final String id;
     @LuaWhitelist
     @LuaFieldDoc("itemstack.tag")
-    public final LuaTable tag;
+    // built on first use: item stacks are wrapped for every item drawn, and converting all components to Lua
+    // each time was a large part of the game thread's work for players holding items
+    private LuaTable tag;
 
     public ItemStackAPI(ItemStack itemStack, LuaTable tag) {
         this.itemStack = itemStack;
@@ -61,9 +63,16 @@ public class ItemStackAPI {
     public ItemStackAPI(ItemStack itemStack) {
         this.itemStack = itemStack;
         this.id = BuiltInRegistries.ITEM.getKey(itemStack.getItem()).toString();
-        LuaTable tag = itemStack.getComponents() != DataComponentMap.EMPTY ? (LuaTable) NbtToLua.convert(NbtToLua.convertToNbt(itemStack.getComponents())) : new LuaTable();
-        LuaUtils.addLegacyNbtNames(tag, tag);
-        this.tag = new ReadOnlyLuaTable(tag);
+    }
+
+    private LuaTable tag() {
+        LuaTable result = tag;
+        if (result == null) {
+            LuaTable converted = itemStack.getComponents() != DataComponentMap.EMPTY ? (LuaTable) NbtToLua.convert(NbtToLua.convertToNbt(itemStack.getComponents())) : new LuaTable();
+            LuaUtils.addLegacyNbtNames(converted, converted);
+            tag = result = new ReadOnlyLuaTable(converted);
+        }
+        return result;
     }
 
     @LuaWhitelist
@@ -75,7 +84,7 @@ public class ItemStackAPI {
     @LuaWhitelist
     @LuaMethodDoc("itemstack.get_tag")
     public LuaTable getTag() {
-        return tag;
+        return tag();
     }
 
     @LuaWhitelist
@@ -224,7 +233,7 @@ public class ItemStackAPI {
     @LuaWhitelist
     @LuaMethodDoc("itemstack.copy")
     public ItemStackAPI copy() {
-        return new ItemStackAPI(itemStack.copy(), this.tag);
+        return new ItemStackAPI(itemStack.copy(), tag());
     }
 
     @LuaWhitelist
@@ -258,7 +267,7 @@ public class ItemStackAPI {
         if (arg == null) return null;
         return switch (arg) {
             case "id" -> id;
-            case "tag" -> tag;
+            case "tag" -> tag();
             default -> null;
         };
     }

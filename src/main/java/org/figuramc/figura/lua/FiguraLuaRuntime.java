@@ -69,6 +69,7 @@ public class FiguraLuaRuntime {
 
     public FiguraLuaRuntime(Avatar avatar, Map<String, String> scripts) {
         this.owner = avatar;
+        this.compiled = compileScripts && org.figuramc.figura.config.Configs.COMPILE_LUA.value && !avatar.isHost;
         this.scripts.putAll(scripts);
 
         // Each user gets their own set of globals as well.
@@ -95,6 +96,9 @@ public class FiguraLuaRuntime {
         LuaTable figuraMetatables = new LuaTable();
         typeManager.dumpMetatables(figuraMetatables);
         setGlobal("figuraMetatables", figuraMetatables);
+
+        if (compiled)
+            precompile();
     }
 
     public void registerClass(Class<?> clazz) {
@@ -230,7 +234,7 @@ public class FiguraLuaRuntime {
         @Override
         public Varargs invoke(Varargs arg) {
             Path path = PathUtils.getPath(arg.checkstring(1));
-            Path dir = PathUtils.getWorkingDirectory(getInfoFunction);
+            Path dir = PathUtils.getWorkingDirectory(getInfoFunction, callingCompiledScript());
             String scriptName = PathUtils.computeSafeString(
                 PathUtils.isAbsolute(path) ? path : dir.resolve(path)
             );
@@ -251,7 +255,7 @@ public class FiguraLuaRuntime {
         @Override
         public LuaValue call(LuaValue folderPath, LuaValue includeSubfolders) {
             Path path = PathUtils.getPath(folderPath);
-            Path dir = PathUtils.getWorkingDirectory(getInfoFunction);
+            Path dir = PathUtils.getWorkingDirectory(getInfoFunction, callingCompiledScript());
 
             Path targetPath = (PathUtils.isAbsolute(path) ? path : dir.resolve(path)).normalize();
 
@@ -375,7 +379,7 @@ public class FiguraLuaRuntime {
         // load
         String directory = PathUtils.computeSafeString(path.getParent());
         String fileName = PathUtils.computeSafeString(path.getFileName());
-        Varargs value = userGlobals.load(src, name).invoke(LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName)));
+        Varargs value = loadChunk(src, name).invoke(LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName)));
         if (value == LuaValue.NIL)
             value = LuaValue.TRUE;
 
@@ -434,7 +438,29 @@ public class FiguraLuaRuntime {
     }
 
     public static LuaError parseError(Throwable e) {
-        return e instanceof LuaError lua ? lua : e instanceof StackOverflowError ? new LuaError("Stack Overflow") : new LuaError(e);
+        LuaError error = e instanceof LuaError lua ? lua : e instanceof StackOverflowError ? new LuaError("Stack Overflow") : new LuaError(e);
+        return withCompiledLocation(error, e);
+    }
+
+    /**
+     * Compiled scripts do not put "script:line" in front of their errors like the interpreter does; the line
+     * is in the Java stack instead (the compiler writes the script name and lines into the class), so it is
+     * taken from there.
+     */
+    private static LuaError withCompiledLocation(LuaError error, Throwable source) {
+        String message = error.getMessage();
+        for (StackTraceElement frame : source.getStackTrace()) {
+            String file = frame.getFileName();
+            if (file == null || !file.endsWith(".lua") || frame.getLineNumber() < 0)
+                continue;
+            String location = file.substring(0, file.length() - 4) + ":" + frame.getLineNumber();
+            if (message != null && message.startsWith(location))
+                return error;
+            LuaError located = new LuaError(location + " " + message);
+            located.setStackTrace(source.getStackTrace());
+            return located;
+        }
+        return error;
     }
 
     // avatar limiting //
@@ -451,6 +477,8 @@ public class FiguraLuaRuntime {
     };
 
     public void setInstructionLimit(int limit) {
+        // compiled code charges whichever globals this thread runs now
+        org.luaj.vm2.lib.DebugLib.COMPILED_GLOBALS.set(userGlobals);
         userGlobals.running.state.bytecodes = 0;
         setHookFunction.invoke(LuaValue.varargsOf(onReachedLimit, LuaValue.EMPTYSTRING, LuaValue.valueOf(Math.max(limit, 1))));
     }
@@ -466,6 +494,151 @@ public class FiguraLuaRuntime {
     // script execution //
 
     public LuaValue load(String name, String src) {
+        return loadChunk(src, name);
+    }
+
+    // -- compiled Lua (LuaJC) -- //
+
+    /** Whether this runtime's script files are compiled to Java bytecode; see {@link #loadChunk}. */
+    public final boolean compiled;
+    /** Switched off for measuring; new runtimes only. */
+    public static volatile boolean compileScripts = true;
+
+    /**
+     * Loads one script file. For other players' avatars it is compiled to Java bytecode, about twice as fast as
+     * the interpreter; the compiled code still pays for its instructions (DebugLib.useInstructions), so the
+     * permission limits hold. Anything the compiler cannot take is interpreted as before, and so is the
+     * player's own avatar, where readable errors matter more. load() called by scripts stays interpreted:
+     * its environment argument needs an interpreted closure.
+     */
+    /** Script names by the source file name LuaJC gives their classes ("a/b.lua"), see callingCompiledScript. */
+    private final Map<String, String> compiledSources = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The compiled script that called into Java right now, from the Java stack (LuaJC writes the script into
+     * the classes as their source file), or null when the caller is interpreted. require and listFiles
+     * resolve relative paths against it, which debug.getinfo can only do for interpreted code.
+     */
+    private String callingCompiledScript() {
+        if (!compiled)
+            return null;
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            String file = frame.getFileName();
+            if (file != null && file.endsWith(".lua")) {
+                String name = compiledSources.get(file);
+                if (name != null)
+                    return name;
+            }
+        }
+        return null;
+    }
+
+    private static String luaJCSourceName(String name) {
+        String stub = name.endsWith(".lua") ? name.substring(0, name.length() - 4) : name;
+        String file = stub.replace('.', '/') + ".lua";
+        return file.startsWith("@") ? file.substring(1) : file;
+    }
+
+    /** Generated classes by script file name and source, shared by every avatar that brings the same script. */
+    private static final Map<String, org.luaj.vm2.luajc.JavaGen> GENERATED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Script files compiled ahead (see precompile), by name; only these run compiled. */
+    private final Map<String, LuaFunction> precompiled = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Compiles every script file of the avatar to Java classes. Runs where the runtime is made, on the avatar
+     * loading thread, so a crowd of avatars joining does not freeze the game while the compiler works. A
+     * script the compiler cannot take (or with a syntax error) is left out and interpreted.
+     */
+    private void precompile() {
+        long start = System.nanoTime();
+        for (Map.Entry<String, String> script : scripts.entrySet()) {
+            String name = script.getKey();
+            try {
+                long t0 = System.nanoTime();
+                org.luaj.vm2.Prototype prototype = userGlobals.compilePrototype(new java.io.StringReader(script.getValue()), name);
+                String file = luaJCSourceName(name);
+                String classname = javaClassName(file);
+                long t1 = System.nanoTime();
+                // the same library (animation helpers...) comes with many avatars: generated once per session
+                String key = file + "\n" + script.getValue();
+                org.luaj.vm2.luajc.JavaGen gen = GENERATED.get(key);
+                if (gen == null) {
+                    gen = new org.luaj.vm2.luajc.JavaGen(prototype, classname, file, false);
+                    if (GENERATED.size() > 256)
+                        GENERATED.clear();
+                    GENERATED.put(key, gen);
+                }
+                long t2 = System.nanoTime();
+                if (hasHugeMethod(gen)) {
+                    // the JVM never compiles methods this big, they would run slower than the interpreter
+                    FiguraMod.LOGGER.debug("Script {} of {} has a function too big to compile, interpreting it", name, owner.entityName);
+                    continue;
+                }
+                org.luaj.vm2.luajc.JavaLoader loader = new org.luaj.vm2.luajc.JavaLoader();
+                loader.include(gen);
+                // made (and so verified) here; the environment is set when the script is required
+                LuaFunction function = (LuaFunction) loader.loadClass(gen.classname).getDeclaredConstructor().newInstance();
+                long t3 = System.nanoTime();
+                if (t3 - t0 > 200_000_000L)
+                    FiguraMod.LOGGER.debug("slow compile {} ({} chars, {} functions): parse {} ms, codegen {} ms, define {} ms", name, script.getValue().length(), countPrototypes(prototype),
+                            (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, (t3 - t2) / 1_000_000);
+                precompiled.put(name, function);
+                compiledSources.put(file, name);
+            } catch (LuaError e) {
+                // a syntax error: loading it later reports it the usual way
+            } catch (Throwable t) {
+                FiguraMod.LOGGER.warn("Could not compile script {} of {}, interpreting it: {}", name, owner.entityName, t.toString());
+            }
+        }
+        FiguraMod.LOGGER.debug("Compiled {} of {} scripts of {} in {} ms", precompiled.size(), scripts.size(), owner.entityName, (System.nanoTime() - start) / 1_000_000);
+    }
+
+    /** HotSpot leaves methods over 8000 bytes of bytecode to its interpreter (DontCompileHugeMethods). */
+    private static final int HUGE_METHOD = 8000;
+
+    private static boolean hasHugeMethod(org.luaj.vm2.luajc.JavaGen gen) {
+        try {
+            org.apache.bcel.classfile.JavaClass parsed = new org.apache.bcel.classfile.ClassParser(new java.io.ByteArrayInputStream(gen.bytecode), gen.classname).parse();
+            for (org.apache.bcel.classfile.Method method : parsed.getMethods()) {
+                org.apache.bcel.classfile.Code code = method.getCode();
+                if (code != null && code.getCode().length > HUGE_METHOD)
+                    return true;
+            }
+        } catch (java.io.IOException e) {
+            return true;
+        }
+        if (gen.inners != null)
+            for (org.luaj.vm2.luajc.JavaGen inner : gen.inners)
+                if (hasHugeMethod(inner))
+                    return true;
+        return false;
+    }
+
+    private static int countPrototypes(org.luaj.vm2.Prototype p) {
+        int n = 1;
+        if (p.p != null)
+            for (org.luaj.vm2.Prototype child : p.p)
+                n += countPrototypes(child);
+        return n;
+    }
+
+    private static String javaClassName(String file) {
+        String stub = file.endsWith(".lua") ? file.substring(0, file.length() - 4) : file;
+        StringBuilder name = new StringBuilder();
+        for (int i = 0; i < stub.length(); i++) {
+            char c = stub.charAt(i);
+            name.append(i == 0 && Character.isJavaIdentifierStart(c) || i > 0 && Character.isJavaIdentifierPart(c) ? c : '_');
+        }
+        return name.toString();
+    }
+
+    private LuaValue loadChunk(String src, String name) {
+        LuaFunction function = precompiled.remove(name);
+        if (function != null && src.equals(scripts.get(name))) {
+            function.initupvalue1(userGlobals);
+            return function;
+        }
         return userGlobals.load(src, name, userGlobals);
     }
 

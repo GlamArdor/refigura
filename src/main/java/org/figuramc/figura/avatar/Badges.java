@@ -135,6 +135,30 @@ public class Badges {
         return text.visit((style, string) -> string.contains("${badges}") || string.contains("${segdab}") ? FormattedText.STOP_ITERATION : Optional.empty(), Style.EMPTY).isPresent();
     }
 
+    private record Appended(Component text, boolean allow, int tick, Component result) {
+    }
+
+    private static final java.util.Map<UUID, Appended> APPENDED = new java.util.HashMap<>();
+
+    /**
+     * {@link #appendBadges}, remembered for the rest of the client tick: nameplates ask for every player every
+     * frame, and badges change at most once a tick. Game thread only, like nameplates.
+     */
+    public static Component appendBadgesCached(Component text, UUID id, boolean allow) {
+        Appended last = APPENDED.get(id);
+        // a loaded avatar's badges only change when its state does: a second is fine; while loading, the
+        // spinner turns every tick
+        Avatar avatar = AvatarManager.getAvatarForPlayer(id);
+        int validFor = avatar != null && avatar.loaded ? 20 : 1;
+        if (last != null && last.text == text && last.allow == allow && FiguraMod.ticks - last.tick < validFor && FiguraMod.ticks >= last.tick)
+            return last.result;
+        Component result = appendBadges(text, id, allow);
+        if (APPENDED.size() > 512)
+            APPENDED.clear();
+        APPENDED.put(id, new Appended(text, allow, FiguraMod.ticks, result));
+        return result;
+    }
+
     public static Component appendBadges(Component text, UUID id, boolean allow) {
         Component badges = allow ? fetchBadges(id) : Component.empty();
         boolean custom = hasCustomBadges(text);

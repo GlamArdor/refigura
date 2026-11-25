@@ -1,7 +1,12 @@
 package org.figuramc.figura.model.rendering.buffer;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import org.figuramc.figura.ducks.BulkVertexSink;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -29,12 +34,83 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     private Segment current;
     private SubmitNodeCollector collector;
 
+    /** Switch for measuring: when off, encoded segments are ignored and every vertex is replayed one by one. */
+    public static volatile boolean bulkCopy = true;
+    /** For tests: vertices that went in as bytes and vertices written one by one by submitOwned callbacks. */
+    public static final java.util.concurrent.atomic.LongAdder BULK_VERTICES = new java.util.concurrent.atomic.LongAdder(), REPLAYED_VERTICES = new java.util.concurrent.atomic.LongAdder();
+
+    // segments already in the target vertex format (see encode): bytes, and per segment offset, length, vertex count
+    private byte[] encoded = new byte[0];
+    private int[] encodedOffset = new int[0], encodedLength = new int[0], encodedVertices = new int[0];
+    private boolean hasEncoded;
+    private ByteBufferBuilder scratch;
+    /** Custom geometry callbacks submitted from this source that have not run yet. */
+    private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
+
     public void reset() {
         vertexCount = 0;
         segments.clear();
         current = null;
         collector = null;
+        hasEncoded = false;
     }
+
+    /** Whether the callbacks of the last {@link #submitOwned} have all run, so the source can be reused. */
+    public boolean idle() {
+        return pending.get() == 0;
+    }
+
+    /** Forgets callbacks that will never run (their frame was abandoned). */
+    public void abandonPending() {
+        pending.set(0);
+    }
+
+    /**
+     * Turns the recorded vertices into the bytes the render types' buffers hold, segment by segment, so the game
+     * thread only has to copy memory later. Meant for worker threads (AvatarJobs). Lines are left alone: their
+     * buffers write each vertex twice.
+     */
+    public void encode() {
+        hasEncoded = false;
+        if (!bulkCopy)
+            return;
+        int n = segments.size();
+        if (n == 0 || vertexCount == 0)
+            return;
+        if (encodedOffset.length < n) {
+            encodedOffset = new int[n];
+            encodedLength = new int[n];
+            encodedVertices = new int[n];
+        }
+        if (scratch == null)
+            scratch = new ByteBufferBuilder(1 << 16);
+        int used = 0;
+        for (int s = 0; s < n; s++) {
+            Segment segment = segments.get(s);
+            int from = segment.start, to = endOf(s);
+            encodedLength[s] = -1;
+            if (to <= from || segment.renderType.primitiveTopology() == PrimitiveTopology.LINES)
+                continue;
+            BufferBuilder builder = new BufferBuilder(scratch, segment.renderType.primitiveTopology(), segment.renderType.format());
+            replay(data, from, to, builder, hasLineWidth(segment.renderType));
+            try (MeshData mesh = builder.build()) {
+                if (mesh == null)
+                    continue;
+                java.nio.ByteBuffer bytes = mesh.vertexBuffer();
+                int length = bytes.remaining();
+                if (used + length > encoded.length)
+                    encoded = Arrays.copyOf(encoded, Math.max(used + length, encoded.length * 2));
+                bytes.get(encoded, used, length);
+                encodedOffset[s] = used;
+                encodedLength[s] = length;
+                encodedVertices[s] = to - from;
+                used += length;
+            }
+        }
+        hasEncoded = true;
+    }
+
+
 
     public RecordingBufferSource withCollector(OrderedSubmitNodeCollector collector) {
         this.collector = collector == null ? null : OrderedCollectorAdapter.of(collector);
@@ -63,6 +139,38 @@ public final class RecordingBufferSource implements FiguraBufferSource {
         return recorder;
     }
 
+    /**
+     * Like {@link #submitTo}, but without copying: the callbacks read this source directly, so it must not be
+     * reset or reused until {@link #idle()} (AvatarJobs keeps it aside until then). Encoded segments are copied
+     * into the target buffer in one piece when it is a plain buffer builder of the same format.
+     */
+    public void submitOwned(OrderedSubmitNodeCollector collector) {
+        if (vertexCount == 0)
+            return;
+        PoseStack identity = new PoseStack();
+        for (int s = 0; s < segments.size(); s++) {
+            Segment segment = segments.get(s);
+            int end = endOf(s);
+            if (end <= segment.start)
+                continue;
+            int from = segment.start, to = end, index = s;
+            pending.incrementAndGet();
+            collector.submitCustomGeometry(identity, segment.renderType, (pose, buffer) -> {
+                try {
+                    if (!(bulkCopy && hasEncoded && encodedLength[index] >= 0 && buffer instanceof BulkVertexSink sink
+                            && sink.figura$putBulk(segment.renderType.format(), encoded, encodedOffset[index], encodedLength[index], encodedVertices[index]))) {
+                        replay(data, from, to, buffer, hasLineWidth(segment.renderType));
+                        REPLAYED_VERTICES.add(to - from);
+                    } else {
+                        BULK_VERTICES.add(to - from);
+                    }
+                } finally {
+                    pending.decrementAndGet();
+                }
+            });
+        }
+    }
+
     /** Submits everything recorded so far, in order. The source may be reset right after. */
     public void submitTo(OrderedSubmitNodeCollector collector) {
         if (vertexCount == 0)
@@ -76,7 +184,8 @@ public final class RecordingBufferSource implements FiguraBufferSource {
             if (end <= segment.start)
                 continue;
             int from = segment.start, to = end;
-            collector.submitCustomGeometry(identity, segment.renderType, (pose, buffer) -> replay(snapshot, from, to, buffer));
+            boolean lineWidth = hasLineWidth(segment.renderType);
+            collector.submitCustomGeometry(identity, segment.renderType, (pose, buffer) -> replay(snapshot, from, to, buffer, lineWidth));
         }
     }
 
@@ -86,14 +195,22 @@ public final class RecordingBufferSource implements FiguraBufferSource {
             Segment segment = segments.get(s);
             int end = endOf(s);
             if (end > segment.start)
-                replay(data, segment.start, end, target.getBuffer(segment.renderType));
+                replay(data, segment.start, end, target.getBuffer(segment.renderType), hasLineWidth(segment.renderType));
         }
     }
 
-    static void replay(int[] d, int from, int to, VertexConsumer buffer) {
+    /** Whether vertices of this render type carry a line width (only lines do; others get it set and ignore it). */
+    static boolean hasLineWidth(RenderType type) {
+        return legacyReplay || type.format().contains("LineWidth");
+    }
+
+    /** For measuring against 1.1.0: every vertex written element by element, as it was. */
+    public static volatile boolean legacyReplay;
+
+    static void replay(int[] d, int from, int to, VertexConsumer buffer, boolean lineWidth) {
         for (int v = from; v < to; v++) {
             int i = v * STRIDE;
-            if (d[i + 11] == 0) {
+            if (!lineWidth || d[i + 11] == 0) {
                 // one call per vertex: BufferBuilder writes an entity vertex in one go instead of element by element
                 buffer.addVertex(Float.intBitsToFloat(d[i]), Float.intBitsToFloat(d[i + 1]), Float.intBitsToFloat(d[i + 2]), d[i + 3],
                         Float.intBitsToFloat(d[i + 4]), Float.intBitsToFloat(d[i + 5]), d[i + 6], d[i + 7],

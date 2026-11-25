@@ -128,7 +128,8 @@
     "sound.ChannelHandleMixin",
     "sound.SoundEngineMixin",
     "sound.SoundManagerAccessor",
-    "sound.SubtitleOverlayMixin"
+    "sound.SubtitleOverlayMixin",
+    "render.BufferBuilderMixin"
   ],
   "server": [],
   "injectors": {

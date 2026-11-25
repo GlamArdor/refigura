@@ -478,6 +478,24 @@ public class DebugLib extends TwoArgFunction {
 			callHook(s, CALL, NIL);
 	}
 
+	// ContikRP fork: instruction counting for Lua compiled to Java bytecode (LuaJC), whose code never calls
+	// onInstruction. The generated code calls useInstructions with the length of each basic block it enters;
+	// the runtime that is executing says which globals to charge through COMPILED_GLOBALS.
+	public static final ThreadLocal<Globals> COMPILED_GLOBALS = new ThreadLocal<Globals>();
+
+	public static void useInstructions(int n) {
+		Globals g = COMPILED_GLOBALS.get();
+		if (g == null || g.debuglib == null)
+			return;
+		LuaThread.State s = g.running.state;
+		if (s.inhook || s.hookfunc == null)
+			return;
+		int before = s.bytecodes;
+		s.bytecodes = before + n;
+		if (s.hookcount > 0 && s.bytecodes / s.hookcount != before / s.hookcount)
+			g.debuglib.callHook(s, COUNT, NIL);
+	}
+
 	public void onInstruction(int pc, Varargs v, int top) {
 		LuaThread.State s = globals.running.state;
 		if (s.inhook)

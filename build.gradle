@@ -32,8 +32,10 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
-	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik1"))
-	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura") { exclude module: 'luaj-core' })
+	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik2"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik3") { exclude module: 'luaj-core' })
+	// LuaJC (compiled scripts) generates its classes with BCEL
+	include(implementation("org.apache.bcel:bcel:6.6.1"))
 	include(implementation("com.neovisionaries:nv-websocket-client:${project.nv_websocket}"))
 
 	// Optional integrations: only compiled against, the player brings the mods.
@@ -98,6 +100,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	// where the test takes its avatars from: the 1.21.8 profile the player actually used
 	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
 	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
+	if (findProperty("figuratest.rounds")) systemProperty "figuratest.rounds", findProperty("figuratest.rounds")
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
 	jvmArgs "-Xmx6G"

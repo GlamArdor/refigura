@@ -1,29 +1,54 @@
 #!/bin/sh
-# Builds the patched luaj-core (tools/luaj/DebugLib.java over Figura's LuaJ 3.0.8-figura) into libs/maven.
+# Builds the patched LuaJ jars into libs/maven:
+#   luaj-core: tools/luaj/DebugLib.java (no lock per instruction, instruction counting for compiled Lua)
+#   luaj-jse:  tools/luaj/Java{Loader,Builder,Gen}.java, ProtoInfo.java (LuaJC under a mod class loader,
+#              counting instructions, no quadratic pass over big functions)
+# over Figura's LuaJ 3.0.8-figura from the gradle cache.
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
-ver=3.0.8-figura-contik1
-orig=$(find ~/.gradle/caches/modules-2 -name "luaj-core-3.0.8-figura.jar" | head -1)
-[ -n "$orig" ] || { echo "original luaj-core not in the gradle cache, build once with the original first"; exit 1; }
+corever=3.0.8-figura-contik2
+jsever=3.0.8-figura-contik3
+cache=~/.gradle/caches/modules-2
+orig_core=$(find $cache -name "luaj-core-3.0.8-figura.jar" | head -1)
+orig_jse=$(find $cache -name "luaj-jse-3.0.8-figura.jar" | head -1)
+bcel=$(find $cache -name "bcel-6.6.1.jar" | head -1)
+lang3=$(find $cache -name "commons-lang3-*.jar" ! -name "*sources*" | head -1)
+[ -n "$orig_core" ] && [ -n "$orig_jse" ] && [ -n "$bcel" ] || { echo "LuaJ or BCEL jars missing from the gradle cache"; exit 1; }
 java=$(find ~/.gradle/jdks -maxdepth 3 -name java.exe -o -maxdepth 3 -name java -type f | grep 25 | head -1)
 bin=$(dirname "$java")
+sep=";"; [ "$(uname -s)" = "Linux" ] && sep=":"
 work=$(mktemp -d)
-mkdir "$work/classes" "$work/out"
-(cd "$work/classes" && "$bin/jar" xf "$orig")
-"$bin/javac" --release 8 -nowarn -Xlint:-options -cp "$work/classes" -d "$work/out" "$root/tools/luaj/DebugLib.java"
-cp -r "$work/out/org" "$work/classes/"
-dest="$root/libs/maven/com/github/FiguraMC/luaj/luaj-core/$ver"
-mkdir -p "$dest"
-rm -f "$dest/luaj-core-$ver.jar"
-(cd "$work/classes" && "$bin/jar" cf "$dest/luaj-core-$ver.jar" .)
-cat > "$dest/luaj-core-$ver.pom" <<POM
+w() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
+
+publish() { # artifact version classesdir
+	dest="$root/libs/maven/com/github/FiguraMC/luaj/$1/$2"
+	mkdir -p "$dest"
+	rm -f "$dest/$1-$2.jar"
+	(cd "$3" && "$bin/jar" cf "$(w "$dest/$1-$2.jar")" .)
+	cat > "$dest/$1-$2.pom" <<POM
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.github.FiguraMC.luaj</groupId>
-  <artifactId>luaj-core</artifactId>
-  <version>$ver</version>
+  <artifactId>$1</artifactId>
+  <version>$2</version>
 </project>
 POM
+	echo "built $dest/$1-$2.jar"
+}
+
+# core
+mkdir -p "$work/core" "$work/coreout"
+(cd "$work/core" && "$bin/jar" xf "$(w "$orig_core")")
+"$bin/javac" --release 8 -nowarn -Xlint:-options -cp "$(w "$work/core")" -d "$(w "$work/coreout")" "$(w "$root/tools/luaj/DebugLib.java")"
+cp -r "$work/coreout/org" "$work/core/"
+publish luaj-core $corever "$work/core"
+
+# jse
+mkdir -p "$work/jse" "$work/jseout"
+(cd "$work/jse" && "$bin/jar" xf "$(w "$orig_jse")")
+"$bin/javac" --release 8 -nowarn -Xlint:-options -cp "$(w "$work/core")$sep$(w "$work/jse")$sep$(w "$bcel")$sep$(w "$lang3")" -d "$(w "$work/jseout")" \
+	"$(w "$root/tools/luaj/JavaLoader.java")" "$(w "$root/tools/luaj/JavaBuilder.java")" "$(w "$root/tools/luaj/JavaGen.java")" "$(w "$root/tools/luaj/ProtoInfo.java")"
+cp -r "$work/jseout/org" "$work/jse/"
+publish luaj-jse $jsever "$work/jse"
 rm -rf "$work"
-echo "built $dest/luaj-core-$ver.jar"

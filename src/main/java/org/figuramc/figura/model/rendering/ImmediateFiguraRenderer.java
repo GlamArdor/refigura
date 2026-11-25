@@ -571,10 +571,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         // render extras
         if (thisPassedPredicate) {
-            // part to world matrices
+            // part to world matrices (left to the worker's full pass in a pivots-only pass)
             FiguraMod.popPushProfiler("worldMatrices");
-            FiguraMat4 mat = partToWorldMatrices(custom);
-            part.savedPartToWorldMat.set(mat);
+            if (!pivotsOnly) {
+                FiguraMat4 mat = partToWorldMatrices(custom);
+                part.savedPartToWorldMat.set(mat);
+            }
 
             // pivot parts
             if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving) {

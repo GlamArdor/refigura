@@ -98,17 +98,17 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         if (avatar == null)
             return;
         M model = getModel();
+        // another player's avatar goes to a worker: the shared model is posed, edited and read here once
+        boolean onWorker = AvatarJobs.canDispatch() && !FiguraSubmitter.isNested() && !Avatar.firstPerson && avatar.canDrawOnWorker()
+                && ((FiguraEntityRenderStateExtension) state).figura$getEntityId() != null && Minecraft.getInstance().level != null;
 
         model.setupAnim(state);
         figura$transformParts(avatar, model);
-        Avatar.deferMatrices = !Avatar.firstPerson && !FiguraSubmitter.isNested();
-        try {
+        if (!onWorker) {
             avatar.updateMatrices(model, poseStack);
-        } finally {
-            Avatar.deferMatrices = false;
+            if (avatar.luaRuntime != null)
+                avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
         }
-        if (avatar.luaRuntime != null)
-            avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
 
         if (Avatar.firstPerson) {
             // only the matrices were wanted
@@ -131,11 +131,10 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
         Matrix4f diff = new Matrix4f(lastPose).invert().mul(poseStack.last().pose());
 
-        if (AvatarJobs.canDispatch() && !FiguraSubmitter.isNested() && avatar.canDrawOnWorker()) {
-            // another player's avatar: what reads the shared model happens here, the rest on a worker
+        if (onWorker) {
             PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
             FiguraMat4 poseMatrix = new FiguraMat4().set(diff);
-            figura$transformParts(avatar, model);
+            // the model still has the avatar's edits from above: read once for the pivots and the worker
             avatar.prepareWorkerDraw(entity, state.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack, state.lightCoords, overlay, model, filter, translucent, glowing);
             if (avatar.luaRuntime != null)
                 avatar.luaRuntime.vanilla_model.PLAYER.restore(model);

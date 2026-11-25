@@ -39,15 +39,22 @@ public final class AvatarJobs {
         public Thread newThread(Runnable r) {
             Thread t = new Thread(r, "Figura Avatar " + n.incrementAndGet());
             t.setDaemon(true);
+            // below the game thread: when the machine is busy, the game thread must not wait for a core
+            t.setPriority(Thread.NORM_PRIORITY - 2);
             return t;
         }
     });
     private static final LinkedBlockingQueue<Runnable> MAIN_TASKS = new LinkedBlockingQueue<>();
     private static final List<Job> FRAME = new ArrayList<>();
     private static final ConcurrentLinkedQueue<RecordingBufferSource> RECORDERS = new ConcurrentLinkedQueue<>();
+    /** Recorders whose geometry was submitted but not copied into the frame's buffers yet, with the pass they came from. */
+    private static final List<Object[]> IN_FLIGHT = new ArrayList<>();
 
     /** For tests and the F3 screen: time the game thread waited at the end of entity passes, the slowest job, pass count. */
     public static long waitedNanos, longestJobNanos, passes;
+    /** For tests: wall time of the entity passes (from beginWorldPass to the end of endWorldPass) and their count. */
+    public static long entityPassNanos, entityPasses;
+    private static long passStart;
 
     private static volatile Thread mainThread;
     private static boolean inWorldPass;
@@ -58,8 +65,9 @@ public final class AvatarJobs {
     }
 
     private static int threads() {
-        int cores = Runtime.getRuntime().availableProcessors();
-        return Math.max(1, Math.min(8, cores - 2));
+        // about one per physical core, leaving room for the game thread and the chunk builders
+        int logical = Runtime.getRuntime().availableProcessors();
+        return Math.max(2, Math.min(6, logical / 2));
     }
 
     private record Job(Avatar avatar, OrderedSubmitNodeCollector collector, RecordingBufferSource recorder, Future<?> future, long[] nanos, Throwable[] error) {
@@ -86,6 +94,18 @@ public final class AvatarJobs {
 
     public static void beginWorldPass() {
         mainThread = Thread.currentThread();
+        passStart = System.nanoTime();
+        // recorders free again once vanilla has copied their geometry; a frame that never got drawn lets them go too
+        for (java.util.Iterator<Object[]> it = IN_FLIGHT.iterator(); it.hasNext(); ) {
+            Object[] entry = it.next();
+            RecordingBufferSource recorder = (RecordingBufferSource) entry[0];
+            if (recorder.idle() || passes - (Long) entry[1] > 3) {
+                recorder.abandonPending();
+                recorder.reset();
+                RECORDERS.offer(recorder);
+                it.remove();
+            }
+        }
         if (!FRAME.isEmpty()) {
             // the last pass broke off before its end: its collector is gone, just let the jobs finish
             for (Job job : FRAME) {
@@ -102,6 +122,15 @@ public final class AvatarJobs {
     /** Waits for every avatar drawn in this pass and submits what they recorded. */
     public static void endWorldPass() {
         inWorldPass = false;
+        try {
+            finishPass();
+        } finally {
+            entityPassNanos += System.nanoTime() - passStart;
+            entityPasses++;
+        }
+    }
+
+    private static void finishPass() {
         if (FRAME.isEmpty())
             return;
         long waitStart = System.nanoTime();
@@ -122,15 +151,15 @@ public final class AvatarJobs {
                 FiguraMod.LOGGER.warn("Avatar of {} failed on a worker thread, drawing it on the game thread from now on", avatar.entityName, job.error[0]);
             } else {
                 try {
-                    job.recorder.submitTo(job.collector);
+                    // read in place by the callbacks, so the recorder waits in IN_FLIGHT until they have run
+                    job.recorder.submitOwned(job.collector);
                 } catch (Exception e) {
                     FiguraMod.LOGGER.error("Failed to submit avatar of {}", avatar.entityName, e);
                 }
             }
             if (avatar.owner != null)
                 FiguraSubmitter.COST.computeIfAbsent(avatar.owner, k -> new long[2])[0] += job.nanos[0];
-            job.recorder.reset();
-            RECORDERS.offer(job.recorder);
+            IN_FLIGHT.add(new Object[]{job.recorder, passes});
         }
         FRAME.clear();
         runMainTasks();
@@ -152,6 +181,8 @@ public final class AvatarJobs {
             long start = System.nanoTime();
             try {
                 work.accept(rec);
+                // into the buffers' own vertex format here, so the game thread only copies memory
+                rec.encode();
             } catch (Throwable t) {
                 error[0] = t;
             } finally {
