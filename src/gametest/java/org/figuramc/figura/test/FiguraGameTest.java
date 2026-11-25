@@ -162,7 +162,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.info("profile window to " + java.time.LocalTime.now());
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.0 shortcuts"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				for (int round = 0; round < rounds; round++) {
@@ -173,11 +173,12 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.bulkCopy = m >= 2;
 							org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.legacyReplay = m < 2;
 							CrowdModes.setCompiledLua(m >= 3);
+							org.figuramc.figura.model.rendering.RenderShortcuts.on = m >= 4;
 						});
 						ctx.waitTicks(5);
 						ctx.waitFor(mc -> AvatarManager.getLoadedAvatars().stream().allMatch(a -> a.loaded), 2400);
 						// compiled scripts are new classes after every reload: give the JIT time to compile them
-						ctx.waitTicks(m == 3 || m == 0 ? 200 : 40);
+						ctx.waitTicks(m == 3 || m == 0 ? 200 : m == 4 ? 100 : 40);
 						if (round == 0) {
 							long compiledNow = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatars().stream().filter(a -> a.luaRuntime != null && a.luaRuntime.compiled).count());
 							long errors = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatars().stream().filter(a -> a.scriptError).count());
@@ -203,7 +204,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 						jobSum[mode] += job;
 						double pass = (org.figuramc.figura.avatar.AvatarJobs.entityPassNanos - e0) / 1e6 / Math.max(1, org.figuramc.figura.avatar.AvatarJobs.entityPasses - ep0);
 						passSum[mode] += pass;
-						log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms", modes[mode], f, 1000 / f, pass, wait, job));
+						log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), game thread CPU %.2f ms/frame, entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms", modes[mode], f, 1000 / f, cpuPerFrame, pass, wait, job));
 					}
 				}
 				log.info("vertices copied as bytes: " + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.BULK_VERTICES.sum()
@@ -229,8 +230,8 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				log.info("averages over " + rounds + " rounds:");
 				for (int mode = 0; mode < modes.length; mode++)
-					log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms",
-							modes[mode], fpsSum[mode] / rounds, 1000 * rounds / fpsSum[mode], passSum[mode] / rounds, waitSum[mode] / rounds, jobSum[mode] / rounds));
+					log.info(String.format(Locale.ROOT, "  %-20s %4.0f fps (%.1f ms/frame), game thread CPU %.2f ms/frame, entity pass %.2f ms, waits %.2f ms, slowest job %.2f ms",
+							modes[mode], fpsSum[mode] / rounds, 1000 * rounds / fpsSum[mode], cpuSum[mode] / rounds, passSum[mode] / rounds, waitSum[mode] / rounds, jobSum[mode] / rounds));
 				ctx.runOnClient(mc -> {
 					org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.bulkCopy = true;
 					org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.legacyReplay = false;

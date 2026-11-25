@@ -38,6 +38,15 @@ public abstract class VanillaPart {
     public abstract void posTransform(EntityModel<?> model);
     public abstract void restore(EntityModel<?> model);
 
+    /** Whether the avatar changes this part at all (pose, offsets or visibility). */
+    public abstract boolean hasEdits();
+    /**
+     * The edits of preTransform and posTransform put on a model vanilla has just posed, without saving the
+     * origin values for scripts; undoEdits puts back what was there. Calls come in pairs, nothing in between.
+     */
+    public abstract void applyEdits(EntityModel<?> model);
+    public abstract void undoEdits();
+
     @LuaWhitelist
     @LuaMethodDoc("vanilla_part.get_visible")
     public Boolean getVisible() {

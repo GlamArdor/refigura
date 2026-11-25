@@ -16,6 +16,26 @@ public class EntityRenderStateMixin implements FiguraEntityRenderStateExtension 
     Integer figura$entityId = null;
     @Unique
     float figura$tickDelta = 1.0f;
+    @Unique
+    Object figura$avatar;
+    @Unique
+    long figura$avatarFrame = -1;
+
+    @Override
+    public Object figura$getAvatar() {
+        return figura$avatar;
+    }
+
+    @Override
+    public long figura$getAvatarFrame() {
+        return figura$avatarFrame;
+    }
+
+    @Override
+    public void figura$setAvatar(Object avatar, long frame) {
+        figura$avatar = avatar;
+        figura$avatarFrame = frame;
+    }
 
 
     @Override

@@ -3,15 +3,14 @@
 Work list for the fork, taken from the top. Done items move to the bottom with the version.
 
 ## Next
-With 24 avatars in view the frame is bound by the game thread (entity pass ~9 ms of ~17 ms), not by scripts.
-Measured with `-Pfiguratest.only=crowd -Pfiguratest.jfr=1` and build/hooks.py, build/drill.py:
-- Nameplates ~1.8 ms: cache the whole nameplate per player and tick, not only the text.
-- drawAvatar ~2.9 ms: vanilla model save/preTransform/restore runs several times per player; pivots-only
-  matrix pass ~1 ms (allocates a PartCustomization per part).
-- Held items ~1 ms, cape ~0.6 ms: early out when the avatar has no item / cape parts or events.
-- Translucent avatar geometry is sorted every frame (StagedVertexBuffer, ~1 ms): opaque textures could use
-  a cutout type.
-- Live checks the dev client cannot do: shaders, real Simple Voice Chat, Emotecraft on ExtraBone avatars.
+After 1.3.0 the game thread waits ~1.5 ms per frame for the slowest worker job: the heaviest avatar (Даника,
+~4.4 ms on one thread) now sets the frame time with 24 avatars in view, not the game thread.
+- Split one heavy avatar's work across threads (e.g. matrices and vertex encoding of separate model files),
+  or start the heaviest jobs first in the pass.
+- Pivots-only matrix pass on the game thread (~0.3 ms): allocates a PartCustomization per part.
+- VanillaModelData.update and texture upload checks in prepareWorkerDraw (~0.2 ms).
+- Live checks the dev client cannot do: shaders (cutout instead of translucent for opaque textures goes to a
+  different Iris program), real Simple Voice Chat, Emotecraft on ExtraBone avatars.
 
 ## Done
 - 1.0.1: LuaJ without a lock per instruction (scripts ~1.7x faster under the instruction limit), fewer
@@ -26,3 +25,11 @@ Measured with `-Pfiguratest.only=crowd -Pfiguratest.jfr=1` and build/hooks.py, b
   (BufferBuilderMixin); compiled Lua (LuaJC) for other players' scripts with instruction counting, compiled on
   the loader thread and shared per script, fallback to the interpreter; LuaJC fixes: mod class loader,
   quadratic phi pass (EZAnims 10 s -> 0.5 s); lazy item tags, nameplate layout and badge caches.
+- 1.3.0: game thread work per entity cut down (RenderShortcuts, switchable for the crowd A/B): the player model
+  posed and saved once per entity instead of three times (vanilla's second setupAnim skipped, edits replayed
+  without saving at model draw, only parts the avatar touched restored); nameplates built once per tick and
+  drawn from the layout cache also without a custom nameplate; no item event arguments without ITEM_RENDER,
+  no pivot lock without pivot parts, no cape submit without cape parts; avatar per render state looked up once
+  per frame; own textures without half-transparent pixels drawn as cutout (no sorting); one custom geometry
+  submit per render type, grouped while recording. Crowd A/B, 24 avatars: 67 -> 81 fps, entity pass 9.1 -> 7.6 ms
+  (of it 1.5 ms waiting for the slowest worker).

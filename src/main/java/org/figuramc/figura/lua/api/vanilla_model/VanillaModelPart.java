@@ -27,6 +27,8 @@ public class VanillaModelPart extends VanillaPart {
     private float backupScaleX, backupScaleY, backupScaleZ;
     private boolean originVisible;
     private boolean saved;
+    // what preTransform / posTransform changed since the last restore: restore leaves untouched parts alone
+    private boolean touchedPose, touchedVisible;
 
     // part getters
     private final FiguraVec3 originRot = FiguraVec3.of();
@@ -53,10 +55,8 @@ public class VanillaModelPart extends VanillaPart {
         originRot.set(-part.xRot, -part.yRot, part.zRot);
         originRot.scale(180 / Math.PI);
 
-        FiguraVec3 pivot = parentType.offset.copy();
-        pivot.subtract(part.x, part.y, part.z);
-        pivot.multiply(1, -1, -1);
-        originPos.set(pivot);
+        FiguraVec3 offset = parentType.offset;
+        originPos.set(offset.x - part.x, -(offset.y - part.y), -(offset.z - part.z));
 
         originScale.set(part.xScale, part.yScale, part.zScale);
 
@@ -87,7 +87,12 @@ public class VanillaModelPart extends VanillaPart {
 
         ModelPart part = getPart(model);
         if (part == null) return;
+        if (pos != null || rot != null || scale != null || offsetRot != null || offsetScale != null)
+            touchedPose = true;
+        applyPose(part);
+    }
 
+    private void applyPose(ModelPart part) {
         // pos
         if (pos != null) {
             part.x += (float) -pos.x;
@@ -114,17 +119,62 @@ public class VanillaModelPart extends VanillaPart {
     }
 
     @Override
+    public boolean hasEdits() {
+        return visible != null || pos != null || rot != null || scale != null || offsetRot != null || offsetScale != null;
+    }
+
+    // what applyEdits found on the part, for undoEdits
+    private ModelPart editedPart;
+    private float keptX, keptY, keptZ, keptRotX, keptRotY, keptRotZ, keptScaleX, keptScaleY, keptScaleZ;
+    private boolean keptVisible;
+
+    @Override
+    public void applyEdits(EntityModel<?> model) {
+        editedPart = null;
+        if (!hasEdits())
+            return;
+        ModelPart part = getPart(model);
+        if (part == null)
+            return;
+        editedPart = part;
+        keptX = part.x; keptY = part.y; keptZ = part.z;
+        keptRotX = part.xRot; keptRotY = part.yRot; keptRotZ = part.zRot;
+        keptScaleX = part.xScale; keptScaleY = part.yScale; keptScaleZ = part.zScale;
+        keptVisible = part.visible;
+        applyPose(part);
+        if (visible != null)
+            part.visible = visible;
+    }
+
+    @Override
+    public void undoEdits() {
+        ModelPart part = editedPart;
+        if (part == null)
+            return;
+        editedPart = null;
+        part.x = keptX; part.y = keptY; part.z = keptZ;
+        part.xRot = keptRotX; part.yRot = keptRotY; part.zRot = keptRotZ;
+        part.xScale = keptScaleX; part.yScale = keptScaleY; part.zScale = keptScaleZ;
+        part.visible = keptVisible;
+    }
+
+    @Override
     public void posTransform(EntityModel<?> model) {
         if (visible == null)
             return;
 
         ModelPart part = getPart(model);
-        if (part != null)
+        if (part != null) {
             part.visible = visible;
+            touchedVisible = true;
+        }
     }
 
     @Override
     public void restore(EntityModel<?> model) {
+        if (!touchedPose && !touchedVisible && org.figuramc.figura.model.rendering.RenderShortcuts.on)
+            return;
+        touchedPose = touchedVisible = false;
         ModelPart part = getPart(model);
         if (part == null) return;
 

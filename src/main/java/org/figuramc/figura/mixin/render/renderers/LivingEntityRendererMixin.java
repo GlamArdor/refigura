@@ -1,5 +1,7 @@
 package org.figuramc.figura.mixin.render.renderers;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
@@ -30,6 +32,7 @@ import org.figuramc.figura.gui.PopupMenu;
 import org.figuramc.figura.lua.api.vanilla_model.VanillaPart;
 import org.figuramc.figura.math.matrix.FiguraMat4;
 import org.figuramc.figura.model.rendering.PartFilterScheme;
+import org.figuramc.figura.model.rendering.RenderShortcuts;
 import org.figuramc.figura.permissions.Permissions;
 import org.figuramc.figura.utils.RenderUtils;
 import org.figuramc.figura.utils.ui.UIHelper;
@@ -81,6 +84,13 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     private Avatar currentAvatar;
     @Unique
     private Matrix4f lastPose;
+    // the model holds this avatar's pose and edits from drawAvatar until popPose: vanilla's own setupAnim
+    // before the layers would give the same pose, so it is skipped and the edits are not made again
+    @Unique
+    private boolean figura$posed;
+    // whether drawAvatar changed the model, i.e. popPose has something to restore
+    @Unique
+    private boolean figura$edited;
 
     @Inject(at = @At("HEAD"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
     private void onRender(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
@@ -103,7 +113,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                 && ((FiguraEntityRenderStateExtension) state).figura$getEntityId() != null && Minecraft.getInstance().level != null;
 
         model.setupAnim(state);
-        figura$transformParts(avatar, model);
+        boolean edits = figura$transformParts(avatar, model);
         if (!onWorker) {
             avatar.updateMatrices(model, poseStack);
             if (avatar.luaRuntime != null)
@@ -136,8 +146,15 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             FiguraMat4 poseMatrix = new FiguraMat4().set(diff);
             // the model still has the avatar's edits from above: read once for the pivots and the worker
             avatar.prepareWorkerDraw(entity, state.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack, state.lightCoords, overlay, model, filter, translucent, glowing);
-            if (avatar.luaRuntime != null)
+            if (RenderShortcuts.on) {
+                // the pose stays for the layers (restored at popPose)
+                if (edits)
+                    figura$doPosTransform(avatar, model);
+                figura$posed = true;
+                figura$edited = edits;
+            } else if (avatar.luaRuntime != null) {
                 avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+            }
             AvatarJobs.dispatch(avatar, collector, recorder -> avatar.drawOnWorker(recorder, tickDelta, poseMatrix));
         } else FiguraSubmitter.submit(collector, avatar, state, (av, s, bufferSource) -> {
             PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
@@ -157,17 +174,34 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             return null;
         });
 
-        // when vanilla later poses and draws the model, apply the avatar's edits to it again
-        FiguraSubmitCallBackExtension callbacks = (FiguraSubmitCallBackExtension) model;
-        callbacks.figura$addPreRenderingCallback((buffer, pose) -> {
-            figura$transformParts(avatar, model);
-            figura$doPosTransform(avatar, model);
-            return true;
-        });
-        callbacks.figura$addPostRenderingCallback(() -> {
-            if (avatar.luaRuntime != null)
-                avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
-        });
+        // when vanilla later poses and draws the model, apply the avatar's edits to it again; the values are read
+        // then, so edits from the render event are not a frame late. Nothing to do for avatars without edits
+        if (!RenderShortcuts.on) {
+            FiguraSubmitCallBackExtension callbacks = (FiguraSubmitCallBackExtension) model;
+            callbacks.figura$addPreRenderingCallback((buffer, pose) -> {
+                figura$transformParts(avatar, model);
+                figura$doPosTransform(avatar, model);
+                return true;
+            });
+            callbacks.figura$addPostRenderingCallback(() -> {
+                if (avatar.luaRuntime != null)
+                    avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+            });
+        } else if (edits) {
+            VanillaPart player = avatar.luaRuntime.vanilla_model.PLAYER;
+            FiguraSubmitCallBackExtension callbacks = (FiguraSubmitCallBackExtension) model;
+            callbacks.figura$addPreRenderingCallback((buffer, pose) -> {
+                player.applyEdits(model);
+                return true;
+            });
+            callbacks.figura$addPostRenderingCallback(player::undoEdits);
+        }
+    }
+
+    @WrapOperation(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    private void figura$setupOnce(EntityModel<?> model, Object state, Operation<Void> original) {
+        if (!figura$posed)
+            original.call(model, state);
     }
 
     @ModifyArg(
@@ -189,7 +223,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     // layers (armor, items, elytra...) copy the model pose at submit time, so they must see the avatar's edits too
     @Inject(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V", shift = At.Shift.AFTER), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
     private void figura$layersSeeEdits(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
-        if (currentAvatar == null)
+        if (currentAvatar == null || figura$posed)
             return;
         figura$transformParts(currentAvatar, getModel());
         figura$doPosTransform(currentAvatar, getModel());
@@ -199,11 +233,13 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     private void nullifyAvatar(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
         if (currentAvatar == null)
             return;
-        if (currentAvatar.luaRuntime != null)
+        if (currentAvatar.luaRuntime != null && (!figura$posed || figura$edited))
             currentAvatar.luaRuntime.vanilla_model.PLAYER.restore(getModel());
         SubmitCallbacks.consume(getModel());
         currentAvatar = null;
         lastPose = null;
+        figura$posed = false;
+        figura$edited = false;
     }
 
     @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z", at = @At("HEAD"), cancellable = true)
@@ -220,16 +256,19 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         }
     }
 
+    /** Saves the model for scripts and moves its parts; true when the avatar may and does edit it. */
     @Unique
-    void figura$transformParts(Avatar currentAvatar, M model) {
+    boolean figura$transformParts(Avatar currentAvatar, M model) {
         if (currentAvatar.luaRuntime != null) {
             VanillaPart part = currentAvatar.luaRuntime.vanilla_model.PLAYER;
             part.save(model);
-            if (currentAvatar.permissions.get(Permissions.VANILLA_MODEL_EDIT) == 1) {
+            if (currentAvatar.permissions.get(Permissions.VANILLA_MODEL_EDIT) == 1 && (!RenderShortcuts.on || part.hasEdits())) {
                 // this one basically does transformations such as rotation
                 part.preTransform(model);
+                return true;
             }
         }
+        return false;
     }
 
     @Unique

@@ -146,6 +146,20 @@ public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, Play
             return true;
         });
 
+        if (!avatar.hasCapeParts()) {
+            // nothing of the avatar to draw on the cape: only what scripts read (CAPE origin values)
+            fakeCloak.setRotation(
+                    (float) Math.toRadians(6f + finalR / 2f + finalQ),
+                    (float) -Math.toRadians(finalS / 2f),
+                    (float) Math.toRadians(finalS / 2f)
+            );
+            if (avatar.luaRuntime != null) {
+                VanillaPart part = avatar.luaRuntime.vanilla_model.CAPE;
+                part.save(model);
+                if (avatar.permissions.get(Permissions.VANILLA_MODEL_EDIT) == 1)
+                    part.preTransform(model);
+            }
+        } else {
         PoseStack poseStack = new PoseStack();
         poseStack.pushPose();
         poseStack.last().set(pose.last());
@@ -170,6 +184,7 @@ public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, Play
             return null;
 
         });
+        }
         submitCallBackExtension.figura$addPostRenderingCallback(() -> {
             if (avatar == null)
                 return;

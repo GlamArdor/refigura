@@ -666,11 +666,22 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (doIrisEmissiveFix && types == FiguraRenderTypes.EMISSIVE) {
             ret.fullBright = true;
             ret.renderType = FiguraRenderTypes.TRANSLUCENT_CULL.get(id);
+        } else if (types == FiguraRenderTypes.TRANSLUCENT && cutoutInstead(customization, textureSet, texture)) {
+            // looks the same, but translucent geometry is sorted by distance every frame and cutout is not
+            ret.renderType = FiguraRenderTypes.CUTOUT.get(id);
         } else {
             ret.renderType = types.get(id);
         }
 
         return ret;
+    }
+
+    /** Translucent drawing of an own texture whose pixels are all opaque or cut out, at full opacity. */
+    private boolean cutoutInstead(PartCustomization customization, FiguraTextureSet textureSet, TextureCustomization texture) {
+        if (!RenderShortcuts.on || (customization.alpha != null && customization.alpha < 1f))
+            return false;
+        FiguraTexture own = textureSet.getOverrideFiguraTexture(texture);
+        return own != null && own.hasOnlyCutoutAlpha();
     }
 
     private final FiguraVec4 pos = FiguraVec4.of();

@@ -10,4 +10,8 @@ public interface FiguraEntityRenderStateExtension {
     void figura$setEntityId(int id);
     float figura$getTickDelta();
     void figura$setTickDelta(float tickDelta);
+    /** The avatar AvatarManager found for this state in frame {@code frame}, see figura$getAvatarFrame. */
+    Object figura$getAvatar();
+    long figura$getAvatarFrame();
+    void figura$setAvatar(Object avatar, long frame);
 }

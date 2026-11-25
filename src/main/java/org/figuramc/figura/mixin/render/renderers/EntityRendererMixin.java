@@ -71,6 +71,11 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         if (config == 0 || AvatarManager.panic || !(state instanceof AvatarRenderState player) || player.nameTag == null)
             return text;
 
+        // built once per tick: within a tick the result is the same object, so the layout cache downstream hits too
+        org.figuramc.figura.utils.NameCache cached = org.figuramc.figura.utils.NameCache.CACHE.get(player.id);
+        if (cached != null && cached.tick() == FiguraMod.ticks && org.figuramc.figura.model.rendering.RenderShortcuts.on)
+            return cached.result();
+
         Avatar avatar = AvatarManager.getAvatar(player);
         EntityNameplateCustomization custom = avatar == null || avatar.luaRuntime == null ? null : avatar.luaRuntime.nameplate.ENTITY;
         boolean hasCustom = custom != null && avatar.permissions.get(Permissions.NAMEPLATE_EDIT) == 1;
@@ -79,7 +84,6 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         Component json = hasCustom ? custom.getJson() : null;
         // the text replacing walks and rebuilds the whole component every frame for every player; the
         // inputs rarely change, so the last result per entity is kept
-        org.figuramc.figura.utils.NameCache cached = org.figuramc.figura.utils.NameCache.CACHE.get(player.id);
         Component replacement;
         if (cached != null && cached.json() == json && cached.name().equals(name)) {
             replacement = cached.replacement();
@@ -94,10 +98,12 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         if (entity != null) // null while dead
             replacement = Badges.appendBadgesCached(replacement, entity.getUUID(), config > 1);
 
+        Component result;
         if (cached != null && cached.text().equals(text) && cached.badged().equals(replacement))
-            return cached.result();
-        Component result = TextUtils.replaceInText(text, "\\b" + Pattern.quote(name.getString()) + "\\b", replacement);
-        org.figuramc.figura.utils.NameCache.put(player.id, new org.figuramc.figura.utils.NameCache(json, name, named, text, replacement, result));
+            result = cached.result();
+        else
+            result = TextUtils.replaceInText(text, "\\b" + Pattern.quote(name.getString()) + "\\b", replacement);
+        org.figuramc.figura.utils.NameCache.put(player.id, new org.figuramc.figura.utils.NameCache(json, name, named, text, replacement, result, FiguraMod.ticks));
         return result;
     }
 
@@ -117,7 +123,8 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         Avatar avatar = AvatarManager.getAvatar(state);
         if (avatar == null)
             return camera;
-        CameraRenderState replacement = new CameraRenderState();
+        // one tagged copy per avatar and kind, refilled: the copy is only read while the tag is submitted
+        CameraRenderState replacement = avatar.nameplateCamera(wholeName);
         replacement.pos = camera.pos;
         replacement.blockPos = camera.blockPos;
         replacement.initialized = camera.initialized;

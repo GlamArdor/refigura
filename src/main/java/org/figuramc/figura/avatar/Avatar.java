@@ -486,6 +486,14 @@ public class Avatar {
         return isCancelled(result);
     }
 
+    /** Whether an ITEM_RENDER call could do anything; callers skip building its arguments otherwise. */
+    public boolean hasItemRenderEvent() {
+        FiguraLuaRuntime runtime = luaRuntime;
+        if (!org.figuramc.figura.model.rendering.RenderShortcuts.on)
+            return true;
+        return loaded && renderer != null && renderer.interceptRendersIntoFigura && runtime != null && runtime.events.ITEM_RENDER.hasFunctions();
+    }
+
     public boolean itemRenderEvent(ItemStackAPI item, String mode, FiguraVec3 pos, FiguraVec3 rot, FiguraVec3 scale, boolean leftHanded, PoseStack stack, SubmitNodeCollector nodeCollector, int light, int overlay) {
         if (!loaded || renderer == null || !renderer.interceptRendersIntoFigura) {
             return false;
@@ -616,6 +624,16 @@ public class Avatar {
         render();
     }
 
+    private final net.minecraft.client.renderer.state.level.CameraRenderState[] nameplateCameras = new net.minecraft.client.renderer.state.level.CameraRenderState[2];
+
+    /** The camera copy EntityRendererMixin tags with this avatar for a nameplate (whole name or score line). */
+    public net.minecraft.client.renderer.state.level.CameraRenderState nameplateCamera(boolean wholeName) {
+        int i = wholeName ? 1 : 0;
+        if (nameplateCameras[i] == null)
+            nameplateCameras[i] = new net.minecraft.client.renderer.state.level.CameraRenderState();
+        return nameplateCameras[i];
+    }
+
     /**
      * Whether this avatar's draw may go to a worker thread (AvatarJobs): another player's avatar without
      * render tasks, drawn in the world. Everything else stays on the game thread as before.
@@ -712,6 +730,12 @@ public class Avatar {
 
         renderMode = prevRenderMode;
         renderer.updateLight = false;
+    }
+
+    /** Whether capeRender would draw anything. */
+    public boolean hasCapeParts() {
+        FiguraRenderer r = renderer;
+        return !org.figuramc.figura.model.rendering.RenderShortcuts.on || r != null && loaded && r.hasSeparateParts(ParentType.Cape);
     }
 
     public void capeRender(Entity entity, FiguraBufferSource bufferSource, PoseStack stack, int light, float tickDelta, ModelPart cloak) {
@@ -1072,8 +1096,16 @@ public class Avatar {
     }
 
     private static final PartCustomization PIVOT_PART_RENDERING_CUSTOMIZATION = new PartCustomization();
-    public synchronized boolean pivotPartRender(ParentType parent, Consumer<PoseStack> consumer) {
-        if (renderer == null || !loaded || !parent.isPivot)
+    public boolean pivotPartRender(ParentType parent, Consumer<PoseStack> consumer) {
+        // most avatars have no pivot parts at all: no lock and no queue for them
+        FiguraRenderer r = renderer;
+        if (r == null || !loaded || !parent.isPivot || (org.figuramc.figura.model.rendering.RenderShortcuts.on && !r.hasPivotParts()))
+            return false;
+        return pivotPartRenderLocked(parent, consumer);
+    }
+
+    private synchronized boolean pivotPartRenderLocked(ParentType parent, Consumer<PoseStack> consumer) {
+        if (renderer == null || !loaded)
             return false;
 
         Queue<Pair<FiguraMat4, FiguraMat3>> queue = renderer.pivotCustomizations.computeIfAbsent(parent, p -> new ConcurrentLinkedQueue<>());

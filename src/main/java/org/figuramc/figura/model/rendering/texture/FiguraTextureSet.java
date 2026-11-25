@@ -97,6 +97,21 @@ public class FiguraTextureSet {
         };
     }
 
+    /** The avatar's own texture getOverrideTexture resolves to, or null for skins, resources and the like. */
+    public FiguraTexture getOverrideFiguraTexture(TextureCustomization pair) {
+        OverrideType type;
+        if (pair == null || (type = pair.getOverrideType()) == null)
+            return null;
+        return switch (type) {
+            case PRIMARY -> textures[0];
+            case SECONDARY -> textures[1];
+            case SPECULAR -> textures[2];
+            case NORMAL -> textures[3];
+            case CUSTOM -> pair.getValue() instanceof FiguraTexture texture ? texture : null;
+            default -> null;
+        };
+    }
+
     public enum OverrideType {
         SKIN,
         CAPE,

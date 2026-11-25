@@ -14,9 +14,11 @@ import java.util.Map;
  */
 public record NameplateLayout(String[] strings, FormattedCharSequence[] lines, float[] widths) {
     private static final Map<Component, NameplateLayout> CACHE = new IdentityHashMap<>();
+    private static final Map<Component, NameplateLayout> WHOLE = new IdentityHashMap<>();
 
     public static NameplateLayout of(Component name, boolean split, Font font) {
-        NameplateLayout layout = CACHE.get(name);
+        Map<Component, NameplateLayout> cache = split ? CACHE : WHOLE;
+        NameplateLayout layout = cache.get(name);
         if (layout != null)
             return layout;
         List<Component> parts = split ? TextUtils.splitText(name, "\r?\n") : List.of(name);
@@ -30,9 +32,9 @@ public record NameplateLayout(String[] strings, FormattedCharSequence[] lines, f
             widths[i] = font.width(part);
         }
         layout = new NameplateLayout(strings, lines, widths);
-        if (CACHE.size() > 1024)
-            CACHE.clear();
-        CACHE.put(name, layout);
+        if (cache.size() > 1024)
+            cache.clear();
+        cache.put(name, layout);
         return layout;
     }
 }

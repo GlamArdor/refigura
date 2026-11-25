@@ -176,12 +176,23 @@ public class AvatarManager {
     private static Avatar getAvatarUnfiltered(EntityRenderState state) {
         if (panic || Minecraft.getInstance().level == null || state == null) return null;
 
+        // asked for by every layer, the nameplate, the shadow... several times per entity and frame: looked up once
+        FiguraEntityRenderStateExtension ext = (FiguraEntityRenderStateExtension) state;
+        long frame = FiguraMod.frames;
+        if (org.figuramc.figura.model.rendering.RenderShortcuts.on && ext.figura$getAvatarFrame() == frame && AvatarJobs.isMain())
+            return (Avatar) ext.figura$getAvatar();
+
+        Avatar avatar;
         if (state instanceof AvatarRenderState playerRenderState) {
-            return getAvatar(Minecraft.getInstance().level.getEntity(playerRenderState.id));
+            avatar = getAvatar(Minecraft.getInstance().level.getEntity(playerRenderState.id));
+        } else {
+            Integer id = ext.figura$getEntityId();
+            Entity entity = id != null ? Minecraft.getInstance().level.getEntity(id) : null;
+            avatar = getAvatar(entity);
         }
-        Integer id = ((FiguraEntityRenderStateExtension)state).figura$getEntityId();
-        Entity entity = id != null ? Minecraft.getInstance().level.getEntity(id) : null;
-        return getAvatar(entity);
+        if (AvatarJobs.isMain())
+            ext.figura$setAvatar(avatar, frame);
+        return avatar;
     }
 
     public static Entity getEntity(EntityRenderState state) {

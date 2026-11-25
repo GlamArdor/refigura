@@ -54,8 +54,16 @@ public class SubmitNodeCollectionNameTagMixin {
             return;
         boolean wholeName = ext.figura$isRenderingNameTag();
         EntityNameplateCustomization custom = avatar.luaRuntime == null ? null : avatar.luaRuntime.nameplate.ENTITY;
-        if (custom == null || avatar.permissions.get(Permissions.NAMEPLATE_EDIT) != 1 || Configs.ENTITY_NAMEPLATE.value <= 0 || AvatarManager.panic)
+        if (Configs.ENTITY_NAMEPLATE.value <= 0 || AvatarManager.panic)
             return;
+        if (custom == null || avatar.permissions.get(Permissions.NAMEPLATE_EDIT) != 1) {
+            // the score line is a new text every frame, only the name line gains from the cache
+            if (wholeName && org.figuramc.figura.model.rendering.RenderShortcuts.on) {
+                ci.cancel();
+                figura$plainNameplate(poseStack, attachment, offset, name, seeThrough, lightCoords, camera);
+            }
+            return;
+        }
         ci.cancel();
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
@@ -106,6 +114,36 @@ public class SubmitNodeCollectionNameTagMixin {
             }
         }
         FiguraMod.popProfiler(2);
+    }
+
+    /**
+     * What vanilla does, with the width and the ordered text taken from NameplateLayout: the name of a player with
+     * an avatar is the same object for a whole tick (EntityRendererMixin), so it is not measured every frame.
+     */
+    @Unique
+    private void figura$plainNameplate(PoseStack poseStack, Vec3 attachment, int offset, Component name, boolean seeThrough, int lightCoords, CameraRenderState camera) {
+        Minecraft minecraft = Minecraft.getInstance();
+        poseStack.pushPose();
+        poseStack.translate(attachment.x, attachment.y + 0.5, attachment.z);
+        poseStack.rotate(camera.orientation);
+        poseStack.scale(0.025F, -0.025F, 0.025F);
+        Matrix4f pose = new Matrix4f(poseStack.last().pose());
+        poseStack.popPose();
+        org.figuramc.figura.utils.NameplateLayout layout = org.figuramc.figura.utils.NameplateLayout.of(name, false, minecraft.font);
+        float x = -layout.widths()[0] / 2f;
+        float backgroundAlpha = minecraft.gameRenderer.gameRenderState().optionsRenderState.getBackgroundOpacity(0.25F);
+        int background = ARGB.color(backgroundAlpha, 0xFF000000);
+        int textColor = ARGB.color(Math.max((backgroundAlpha + 0.75F) * 0.5F, 0.5F), -1);
+        var text = layout.lines()[0];
+        if (seeThrough) {
+            figura$part(new TextFeatureRenderer.Submit(pose, Font.DisplayMode.NORMAL, LightCoordsUtil.lightCoordsWithEmission(lightCoords, 2),
+                    new TextFeatureRenderer.Content.Text(x, offset, text, false, -1, 0, 0)));
+            this.seeThrough.submit(new TextFeatureRenderer.Submit(pose, Font.DisplayMode.SEE_THROUGH, lightCoords,
+                    new TextFeatureRenderer.Content.Text(x, offset, text, false, textColor, background, 0)));
+        } else {
+            figura$part(new TextFeatureRenderer.Submit(pose, Font.DisplayMode.NORMAL, lightCoords,
+                    new TextFeatureRenderer.Content.Text(x, offset, text, false, textColor, background, 0)));
+        }
     }
 
     @Unique

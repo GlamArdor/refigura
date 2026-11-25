@@ -50,6 +50,8 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     public void reset() {
         vertexCount = 0;
         segments.clear();
+        groupOf.clear();
+        groups.clear();
         current = null;
         collector = null;
         hasEncoded = false;
@@ -135,6 +137,14 @@ public final class RecordingBufferSource implements FiguraBufferSource {
         if (current == null || current.renderType != renderType) {
             current = new Segment(renderType, vertexCount);
             segments.add(current);
+            // segments of one render type, gathered while recording (on the worker) for submitOwned
+            Group group = groupOf.get(renderType);
+            if (group == null) {
+                group = new Group(renderType);
+                groupOf.put(renderType, group);
+                groups.add(group);
+            }
+            group.add(segments.size() - 1);
         }
         return recorder;
     }
@@ -147,6 +157,53 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     public void submitOwned(OrderedSubmitNodeCollector collector) {
         if (vertexCount == 0)
             return;
+        if (!org.figuramc.figura.model.rendering.RenderShortcuts.on) {
+            submitOwnedPerSegment(collector);
+            return;
+        }
+        PoseStack identity = new PoseStack();
+        // one submit per render type, not per segment: parts switching between textures or primary and
+        // emissive make many short segments, and each submit costs the game thread (and is sorted when
+        // translucent). Vanilla batches custom geometry by render type anyway, so the order is kept where it counts.
+        for (Group group : groups) {
+            RenderType type = group.type;
+            int n = 0;
+            int[] indices = new int[group.count], froms = new int[group.count], tos = new int[group.count];
+            for (int g = 0; g < group.count; g++) {
+                int t = group.segments[g], from = segments.get(t).start, to = endOf(t);
+                if (to > from) {
+                    indices[n] = t;
+                    froms[n] = from;
+                    tos[n] = to;
+                    n++;
+                }
+            }
+            if (n == 0)
+                continue;
+            int count = n;
+            boolean lineWidth = hasLineWidth(type);
+            pending.incrementAndGet();
+            collector.submitCustomGeometry(identity, type, (pose, buffer) -> {
+                try {
+                    for (int i = 0; i < count; i++) {
+                        int index = indices[i], from = froms[i], to = tos[i];
+                        if (!(bulkCopy && hasEncoded && encodedLength[index] >= 0 && buffer instanceof BulkVertexSink sink
+                                && sink.figura$putBulk(type.format(), encoded, encodedOffset[index], encodedLength[index], encodedVertices[index]))) {
+                            replay(data, from, to, buffer, lineWidth);
+                            REPLAYED_VERTICES.add(to - from);
+                        } else {
+                            BULK_VERTICES.add(to - from);
+                        }
+                    }
+                } finally {
+                    pending.decrementAndGet();
+                }
+            });
+        }
+    }
+
+    /** submitOwned as it was before 1.3.0, one submit per segment (for the crowd test's comparison). */
+    private void submitOwnedPerSegment(OrderedSubmitNodeCollector collector) {
         PoseStack identity = new PoseStack();
         for (int s = 0; s < segments.size(); s++) {
             Segment segment = segments.get(s);
@@ -231,6 +288,25 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     private int endOf(int segment) {
         return segment + 1 < segments.size() ? segments.get(segment + 1).start : vertexCount;
     }
+
+    private static final class Group {
+        final RenderType type;
+        int[] segments = new int[4];
+        int count;
+
+        Group(RenderType type) {
+            this.type = type;
+        }
+
+        void add(int segment) {
+            if (count == segments.length)
+                segments = Arrays.copyOf(segments, count * 2);
+            segments[count++] = segment;
+        }
+    }
+
+    private final java.util.IdentityHashMap<RenderType, Group> groupOf = new java.util.IdentityHashMap<>();
+    private final List<Group> groups = new ArrayList<>();
 
     private record Segment(RenderType renderType, int start) {
     }

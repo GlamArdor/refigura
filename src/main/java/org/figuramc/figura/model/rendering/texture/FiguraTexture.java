@@ -58,6 +58,9 @@ public class FiguraTexture extends SimpleTexture {
     public static boolean managerClosing;
 
     private boolean dirty = true;
+    // whether every pixel is either drawn whole or dropped by the alpha cutout (0.1): -1 not known yet, 0 yes, 1 no
+    private volatile int alphaKind = -1;
+    private int alphaScans;
     private boolean modified = false;
     private final String name;
     private final Avatar owner;
@@ -151,6 +154,31 @@ public class FiguraTexture extends SimpleTexture {
             this.sampler = RenderSystem.getSamplerCache().getSampler(addressMode, addressMode, filterMode, filterMode, false);
 
             this.doLoad(nativeImageTexture);
+            alphaKind = scanAlpha();
+        }
+    }
+
+    /**
+     * True when this texture has no see-through pixels that blending would show: then translucent and cutout draw
+     * the same, and the cutout type needs no sorting. Known after the first upload.
+     */
+    public boolean hasOnlyCutoutAlpha() {
+        return alphaKind == 0;
+    }
+
+    private int scanAlpha() {
+        // a texture a script keeps changing is not scanned on every upload
+        if (++alphaScans > 3)
+            return 1;
+        try {
+            for (int abgr : nativeImageTexture.getPixelsABGR()) {
+                int a = abgr >>> 24;
+                if (a >= 26 && a < 255)
+                    return 1;
+            }
+            return 0;
+        } catch (RuntimeException e) {
+            return 1;
         }
     }
 

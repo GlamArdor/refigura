@@ -19,6 +19,8 @@ import java.util.HashMap;
 public class VanillaGroupPart extends VanillaPart {
 
     private final Collection<VanillaPart> cachedParts;
+    // the same parts as an array: these loops run for every player every frame
+    private final VanillaPart[] partArray;
     private final HashMap<String, VanillaPart> partMap;
 
     public VanillaGroupPart(Avatar owner, String name, VanillaPart... parts) {
@@ -27,30 +29,51 @@ public class VanillaGroupPart extends VanillaPart {
         for (VanillaPart part : parts)
             partMap.put(part.name, part);
         cachedParts = partMap.values();
+        partArray = cachedParts.toArray(new VanillaPart[0]);
     }
 
     @Override
     public void save(EntityModel<?> model) {
-        for (VanillaPart part : cachedParts)
+        for (VanillaPart part : partArray)
             part.save(model);
     }
 
     @Override
     public void preTransform(EntityModel<?> model) {
-        for (VanillaPart part : cachedParts)
+        for (VanillaPart part : partArray)
             part.preTransform(model);
     }
 
     @Override
     public void posTransform(EntityModel<?> model) {
-        for (VanillaPart part : cachedParts)
+        for (VanillaPart part : partArray)
             part.posTransform(model);
     }
 
     @Override
     public void restore(EntityModel<?> model) {
-        for (VanillaPart part : cachedParts)
+        for (VanillaPart part : partArray)
             part.restore(model);
+    }
+
+    @Override
+    public boolean hasEdits() {
+        for (VanillaPart part : partArray)
+            if (part.hasEdits())
+                return true;
+        return false;
+    }
+
+    @Override
+    public void applyEdits(EntityModel<?> model) {
+        for (VanillaPart part : partArray)
+            part.applyEdits(model);
+    }
+
+    @Override
+    public void undoEdits() {
+        for (VanillaPart part : partArray)
+            part.undoEdits();
     }
 
     @Override
