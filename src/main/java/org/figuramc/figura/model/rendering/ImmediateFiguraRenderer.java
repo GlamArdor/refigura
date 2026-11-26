@@ -314,7 +314,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (thisPassedPredicate) {
             // recalculate world matrices
             FiguraMod.popPushProfiler("worldMatrices");
-            if (allowMatrixUpdate) {
+            if (allowMatrixUpdate || shouldRenderPivots > 0) {
                 FiguraMat4 mat = partToWorldMatrices(custom);
                 part.savedPartToWorldMat.set(mat);
             }

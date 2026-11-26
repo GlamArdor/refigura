@@ -11,7 +11,7 @@
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 corever=3.0.8-figura-contik4
-jsever=3.0.8-figura-contik5
+jsever=3.0.8-figura-contik6
 bcelver=6.6.1-figura-contik1
 cache=~/.gradle/caches/modules-2
 orig_core=$(find $cache -name "luaj-core-3.0.8-figura.jar" | head -1)

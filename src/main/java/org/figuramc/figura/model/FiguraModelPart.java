@@ -932,6 +932,9 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     @LuaWhitelist
     @LuaMethodDoc("model_part.part_to_world_matrix")
     public FiguraMat4 partToWorldMatrix() {
+        // a script that builds the method name: from the next frame on the matrices are worked out for it too
+        if (!owner.readsWorldMatrices)
+            owner.readsWorldMatrices = true;
         return this.savedPartToWorldMat.copy();
     }
 

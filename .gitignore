@@ -9,3 +9,4 @@ server/.gradle/
 tools/javap-cache.json
 tools/*.pickle
 libs/compile/
+testdata/

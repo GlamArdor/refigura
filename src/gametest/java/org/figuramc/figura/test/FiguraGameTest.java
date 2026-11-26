@@ -305,12 +305,12 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				// -Pfiguratest.modes=3,4,6 measures only those (quicker: modes from 3 on need no avatar reloads)
 				java.util.List<Integer> chosen = new java.util.ArrayList<>();
-				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,5,6").split(","))
+				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,5,6").split(","))
 					chosen.add(Integer.parseInt(m.trim()));
 				for (int round = 0; round < rounds; round++) {
 					for (int mode = 0; mode < modes.length; mode++) {
@@ -324,7 +324,9 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							CrowdModes.setCompiledLua(m >= 3);
 							org.figuramc.figura.model.rendering.RenderShortcuts.on = m >= 4;
 							// 1.4.0: direct method calls, typed results, vector components (mode 5 builds on it too)
-							org.figuramc.figura.lua.LuaTypeManager.fastBridge = m == 5 || m == 7;
+							org.figuramc.figura.lua.LuaTypeManager.fastBridge = m == 5 || m >= 7;
+							// 1.4.7: part world matrices only for scripts that read them
+							org.figuramc.figura.model.rendering.FiguraRenderer.lazyWorldMatrices = m == 5 || m == 8;
 							// the same 24 players with their vanilla skins: what the game costs without Figura
 							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : 6);
 							AvatarManager.panic = m == 6;
@@ -376,6 +378,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 					AvatarManager.panic = false;
 					org.figuramc.figura.avatar.AvatarJobs.setThreads(6);
 					org.figuramc.figura.lua.LuaTypeManager.fastBridge = true;
+					org.figuramc.figura.model.rendering.FiguraRenderer.lazyWorldMatrices = true;
 				});
 				// compiled scripts are new classes that the JVM compiles only after enough calls: once more after a minute
 				// (-Pfiguratest.warmup=0 skips it)

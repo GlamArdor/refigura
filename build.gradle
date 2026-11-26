@@ -33,7 +33,7 @@ dependencies {
 
 	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
 	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik4"))
-	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik5") { exclude module: 'luaj-core' })
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik6") { exclude module: 'luaj-core' })
 	// LuaJC (compiled scripts) generates its classes with BCEL. LuaJ and BCEL are moved into org.figuramc.* by
 	// tools/luaj/build-luaj.sh: Axiom ships its own unrelocated copies and the game mixed their classes with ours
 	include(implementation("com.github.FiguraMC.luaj:bcel:6.6.1-figura-contik1"))
@@ -98,8 +98,13 @@ fabricApi {
 }
 
 tasks.matching { it.name == "runClientGameTest" }.configureEach {
-	// where the test takes its avatars from: the 1.21.8 profile the player actually used
-	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
+	// where the test takes its avatars from: testdata/ (filled by tools/testdata.sh, a fixed crowd that no game
+	// clears), or -Pfiguratest.source=<figura folder of a profile>
+	systemProperty "figuratest.source", findProperty("figuratest.source") ?: "${rootDir}/testdata"
+	doFirst {
+		if (!findProperty("figuratest.source") && !file("${rootDir}/testdata/cache/avatars").isDirectory())
+			throw new GradleException("no test avatars: run tools/testdata.sh")
+	}
 	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
 	if (findProperty("figuratest.rounds")) systemProperty "figuratest.rounds", findProperty("figuratest.rounds")
 	// -Pfiguratest.size=WxH: the window opens at that size (resizing it later loses the Vulkan device in 26.3)

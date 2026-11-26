@@ -67,6 +67,11 @@ public abstract class FiguraRenderer {
     public final HashMap<String, FiguraTexture> customTextures = new HashMap<>();
     protected int shouldRenderPivots;
     public boolean allowMatrixUpdate = false;
+    /**
+     * Part world matrices in the entity pass only for avatars whose scripts read them (Avatar.readsWorldMatrices),
+     * and no per-part light there; off: 1.4.6, every part of every avatar (switch for the crowd A/B).
+     */
+    public static boolean lazyWorldMatrices = true;
     public boolean allowHiddenTransforms = true;
     public boolean interceptRendersIntoFigura = true;
     public boolean allowPivotParts = true;

@@ -24,6 +24,8 @@ public class ProtoInfo {
 	public final VarInfo[][]   vars;      // Each variable
 	public final UpvalInfo[]   upvals;    // from outer scope
 	public final UpvalInfo[][] openups;   // per slot, upvalues allocated by this prototype
+	// ContikRP fork: the live block of each instruction, for the variable an instruction reads (isUpvalueRefer)
+	private final BasicBlock[] blockOf;
 
 	// A main chunk proto info.
 	public ProtoInfo(Prototype p, String name) {
@@ -49,6 +51,10 @@ public class ProtoInfo {
 		}
 
 		// find variables
+		this.blockOf = new BasicBlock[p.code.length];
+		for (BasicBlock block : blocklist)
+			for (int pc = block.pc0; pc <= block.pc1; pc++)
+				blockOf[pc] = block;
 		this.vars = findVariables();
 		replaceTrivialPhiVariables();
 
@@ -471,10 +477,28 @@ public class ProtoInfo {
 	}
 
 	public boolean isUpvalueRefer(int pc, int slot) {
-		// special case when both refer and assign in same instruction
-		if (pc > 0 && vars[slot][pc] != null && vars[slot][pc].pc == pc && vars[slot][pc-1] != null)
-			pc -= 1;
-		VarInfo v = pc < 0? params[slot]: vars[slot][pc];
+		// ContikRP fork: the variable the instruction reads is the one before it. vars[slot][pc] is the slot after the
+		// instruction: when the same instruction assigns the slot (GETTABLE 0 0 4) or invalidates it (CALL A 1 1
+		// invalidates R(A) it calls), take the one before it, at the start of a block from the blocks before. Upstream
+		// went back one pc only for assignments and never past pc 0 or a block start, so an upvalue was read from
+		// a plain Java local that was never written (VerifyError: uninitialized register / wrong type).
+		if (pc < 0)
+			return isUpvalue(params[slot]);
+		VarInfo v = vars[slot][pc];
+		if (v != null && v != VarInfo.INVALID && v.pc != pc)
+			return isUpvalue(v);
+		BasicBlock block = blockOf[pc];
+		if (block == null || pc > block.pc0)
+			return pc > 0? isUpvalue(vars[slot][pc-1]): isUpvalue(params[slot]);
+		if (block.prev == null || block.prev.length == 0)
+			return isUpvalue(params[slot]);
+		for (BasicBlock prev : block.prev)
+			if (isUpvalue(vars[slot][prev.pc1]))
+				return true;
+		return false;
+	}
+
+	private static boolean isUpvalue(VarInfo v) {
 		return v != null && v.upvalue != null && v.upvalue.rw;
 	}
 

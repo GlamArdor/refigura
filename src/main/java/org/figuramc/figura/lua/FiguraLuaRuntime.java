@@ -580,6 +580,10 @@ public class FiguraLuaRuntime {
                 loader.include(gen);
                 // made (and so verified) here; the environment is set when the script is required
                 LuaFunction function = (LuaFunction) loader.loadClass(gen.classname).getDeclaredConstructor().newInstance();
+                // the classes of inner functions are verified when the script first makes them: a generator bug
+                // there threw VerifyError into the render thread and closed the game. Verified here, the script is
+                // interpreted instead
+                linkInners(gen, loader);
                 long t3 = System.nanoTime();
                 if (t3 - t0 > 200_000_000L)
                     FiguraMod.LOGGER.debug("slow compile {} ({} chars, {} functions): parse {} ms, codegen {} ms, define {} ms", name, script.getValue().length(), countPrototypes(prototype),
@@ -596,6 +600,15 @@ public class FiguraLuaRuntime {
             }
         }
         FiguraMod.LOGGER.debug("Compiled {} of {} scripts of {} in {} ms", precompiled.size(), scripts.size(), owner.entityName, (System.nanoTime() - start) / 1_000_000);
+    }
+
+    private static void linkInners(org.figuramc.luaj.vm2.luajc.JavaGen gen, ClassLoader loader) throws ClassNotFoundException {
+        if (gen.inners == null)
+            return;
+        for (org.figuramc.luaj.vm2.luajc.JavaGen inner : gen.inners) {
+            Class.forName(inner.classname, true, loader);
+            linkInners(inner, loader);
+        }
     }
 
     /** HotSpot leaves methods over 8000 bytes of bytecode to its interpreter (DontCompileHugeMethods). */

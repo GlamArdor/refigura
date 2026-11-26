@@ -769,14 +769,23 @@ public class Avatar {
         return renderer != null && loaded && renderer.hasSeparateParts(ParentType.World);
     }
 
+    /**
+     * Whether a script of this avatar reads part world matrices (found in the sources when the scripts load, or
+     * set by the first partToWorldMatrix call): only then the entity pass works them out for every part.
+     */
+    public volatile boolean readsWorldMatrices;
+
     /** What worldRender does to pivots before an entity's own pass, for when the world pass is skipped. */
     public void resetPivots() {
         if (renderer == null)
             return;
         renderer.pivotCustomizations.values().clear();
-        // worldRender also lets the entity pass after it recalculate the parts' world matrices and light: without
-        // this, partToWorldMatrix of avatars with no world parts stayed stale (physics libraries bent hair sideways)
-        renderer.allowMatrixUpdate = renderer.updateLight = true;
+        // worldRender also lets the entity pass after it recalculate the parts' world matrices: without this,
+        // partToWorldMatrix of avatars with no world parts stayed stale (physics libraries bent hair sideways)
+        if (FiguraRenderer.lazyWorldMatrices)
+            renderer.allowMatrixUpdate = readsWorldMatrices;
+        else
+            renderer.allowMatrixUpdate = renderer.updateLight = true;
     }
 
     public synchronized void worldRender(Entity entity, double camX, double camY, double camZ, PoseStack stack, FiguraBufferSource bufferSource, int lightFallback, float tickDelta, EntityRenderMode mode) {
@@ -804,6 +813,9 @@ public class Avatar {
 
         renderMode = prevRenderMode;
         renderer.updateLight = false;
+        // the world parts needed their matrices for light; the entity pass after it only for scripts reading them
+        if (FiguraRenderer.lazyWorldMatrices && !readsWorldMatrices)
+            renderer.allowMatrixUpdate = false;
     }
 
     /** Whether capeRender would draw anything. */
@@ -1364,6 +1376,9 @@ public class Avatar {
         CompoundTag scriptsNbt = nbt.getCompoundOrEmpty("scripts");
         for (String s : scriptsNbt.keySet())
             scripts.put(PathUtils.computeSafeString(s), new String(scriptsNbt.getByteArray(s).orElse(new byte[0]), StandardCharsets.UTF_8));
+        readsWorldMatrices = false;
+        for (String source : scripts.values())
+            readsWorldMatrices |= source.contains("partToWorldMatrix");
 
         CompoundTag metadata = nbt.getCompoundOrEmpty("metadata");
 

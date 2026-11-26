@@ -229,6 +229,11 @@ public class JavaGen {
 					break;
 
 				case Lua.OP_TESTSET: /*	A B C	if (R(B) <=> C) then R(A):= R(B) else pc++	*/
+					// ContikRP fork: when R(A) becomes an upvalue here, its box is made before the test. Made only
+					// in the assigning branch, the other branch (the next instruction assigns R(A) there, as in
+					// "local x = a and a.b") stored into a box that did not exist (VerifyError: uninitialized register)
+					if (pi.isUpvalueCreate(pc, a))
+						builder.createUpvalues(pc, a, 1);
 					builder.loadLocal(pc, b);
 					builder.toBoolean();
 					builder.addBranch(pc, c != 0? JavaBuilder.BRANCH_IFEQ: JavaBuilder.BRANCH_IFNE, pc+2);

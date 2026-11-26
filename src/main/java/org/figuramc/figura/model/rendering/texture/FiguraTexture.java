@@ -109,7 +109,13 @@ public class FiguraTexture extends SimpleTexture {
     @Override
     public @NotNull TextureContents loadContents(ResourceManager resourceManager) throws IOException {
         // a reload can reach a texture whose avatar was just cleaned; an empty image beats failing the whole reload
-        NativeImage image = isClosed || nativeImageTexture == null ? new NativeImage(1, 1, true) : copy();
+        NativeImage image;
+        try {
+            image = isClosed || nativeImageTexture == null ? new NativeImage(1, 1, true) : copy();
+        } catch (IllegalStateException e) {
+            // closed on the render thread between the check and the copy ("Image is not allocated")
+            image = new NativeImage(1, 1, true);
+        }
         return new TextureContents(image, new TextureMetadataSection(false, false, MipmapStrategy.AUTO, 0));
     }
 
