@@ -663,7 +663,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         Identifier id = textureSet.getOverrideTexture(avatar.owner, texture);
 
         // color
-        ret.color = primary ? customization.color : customization.color2;
+        ret.color = (primary ? customization.color : customization.color2).copy(); // read later, see pushToBuffer
 
         // primary
         ret.primary = primary;
@@ -719,24 +719,30 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         int overlay = customization.overlay;
         int light = vertexData.fullBright ? LightCoordsUtil.FULL_BRIGHT : customization.light;
+        // the vertices are written later, grouped by render type (VERTEX_BUFFER): copies of what they need, the
+        // customization itself is a stack entry that the next part reuses (1.4.8 broke avatars without this)
+        FiguraMat4 positionMatrix = customization.positionMatrix.copy();
+        FiguraMat3 normalMatrix = customization.normalMatrix.copy();
+        FiguraMat3 uvMatrix = customization.uvMatrix.copy();
+        Float alpha = customization.alpha;
 
         VERTEX_BUFFER.getBufferFor(vertexData.renderType, vertexData.primary, vertexConsumer -> {
             for (int i = 0; i < vertCount; i++) {
                 Vertex vertex = vertices.get(i);
 
                 pos.set(vertex.x, vertex.y, vertex.z, 1);
-                pos.transform(customization.positionMatrix);
+                pos.transform(positionMatrix);
                 if (vertexData.vertexOffset != 0) // the offset is 0 for nearly every face; skip the allocating normalize
                     pos.add(pos.normalized().scale(vertexData.vertexOffset));
                 normal.set(vertex.nx, vertex.ny, vertex.nz);
-                normal.transform(customization.normalMatrix);
+                normal.transform(normalMatrix);
                 uv.set(vertex.u, vertex.v, 1);
                 uv.divide(uvFixer);
-                uv.transform(customization.uvMatrix);
+                uv.transform(uvMatrix);
 
                 vertexConsumer
                         .addVertex((float) pos.x, (float) pos.y, (float) pos.z)
-                        .setColor((float) vertexData.color.x, (float) vertexData.color.y, (float) vertexData.color.z, customization.alpha)
+                        .setColor((float) vertexData.color.x, (float) vertexData.color.y, (float) vertexData.color.z, alpha)
                         .setUv((float) uv.x, (float) uv.y)
                         .setOverlay(overlay)
                         .setLight(light)

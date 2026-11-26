@@ -405,12 +405,14 @@ public class PartCustomization {
         // most of the garbage of drawing), so an entry from peek() is only valid until it is popped
         private PartCustomization[] stack = {new PartCustomization()};
         private int size = 1;
+        /** Off: a new entry per push as before 1.4.8 (the game test compares both pictures). */
+        public static boolean NO_POOL = false;
 
         public void push(PartCustomization customization) {
             if (size == stack.length)
                 stack = java.util.Arrays.copyOf(stack, size * 2);
             PartCustomization newCustomization = stack[size];
-            if (newCustomization == null)
+            if (newCustomization == null || NO_POOL)
                 newCustomization = stack[size] = new PartCustomization();
 
             // copy stack

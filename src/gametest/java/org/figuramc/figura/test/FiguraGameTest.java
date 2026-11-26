@@ -244,7 +244,28 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				return;
 			}
 
-			ctx.takeScreenshot("figura-crowd");
+			java.nio.file.Path pooled = ctx.takeScreenshot("figura-crowd");
+			// the same crowd without reusing customization stack entries (as before 1.4.8): a reused entry read
+			// late (1.4.8 - 1.5.2: deferred vertex writes) put parts in the sky, so the sky has to match
+			ctx.runOnClient(mc -> org.figuramc.figura.model.PartCustomization.PartCustomizationStack.NO_POOL = true);
+			ctx.waitTicks(5);
+			java.nio.file.Path fresh = ctx.takeScreenshot("figura-crowd-nopool");
+			ctx.runOnClient(mc -> org.figuramc.figura.model.PartCustomization.PartCustomizationStack.NO_POOL = false);
+			try {
+				java.awt.image.BufferedImage a = javax.imageio.ImageIO.read(pooled.toFile()), b = javax.imageio.ImageIO.read(fresh.toFile());
+				int differ = 0, rows = (int) (a.getHeight() * 0.36);
+				for (int y = 0; y < rows; y++)
+					for (int x = 0; x < a.getWidth(); x++) {
+						int p1 = a.getRGB(x, y), p2 = b.getRGB(x, y), d = 0;
+						for (int sh = 0; sh <= 16; sh += 8)
+							d += Math.abs(((p1 >> sh) & 255) - ((p2 >> sh) & 255));
+						if (d > 40)
+							differ++;
+					}
+				log.check("reused customization entries draw the same as fresh ones (" + differ + " pixels differ above the heads)", differ < 300);
+			} catch (Exception e) {
+				log.fail("screenshot comparison: " + e);
+			}
 			org.figuramc.figura.model.rendering.nodeRenderer.FiguraSubmitter.COST.clear();
 			long framesBefore = org.figuramc.figura.FiguraMod.frames;
 			double crowdFps = fps(ctx, 5000);

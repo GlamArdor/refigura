@@ -3,38 +3,18 @@
 Work list for the fork, taken from the top. Done items move to the bottom with the version.
 
 ## Next
-After 1.4.0 Даника's job is ~3.2 ms (physBone part functions ~2.3 ms in 6 calls) and the game thread waits
-~0.85 ms for it at the end of submitFeatures. What is left in physBone: plain Lua table reads of the script's own
-tables (face.normals, curPhysBone.*), method lookups in the type's index table, argument conversion in the wrapper
-(isnil/narg/checkuserdata per argument), LuaDouble boxing of results.
-Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 -Pfiguratest.modes=4,7,6` (~2 min,
-mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction counting are in both).
-- 1.4.6 turned part world matrices back on for every avatar (needed for partToWorldMatrix and part light): measure
-  the cost in the crowd A/B and make them lazy (compute only for parts whose script reads partToWorldMatrix, or
-  that need world light), instead of a matrix copy and multiply per part per frame.
-- Test data: the 24-avatar cache in ContikRP 1.21.8 was cleared by Figura 1.21.8 (26.11, 05:27). Keep a copy of
-  the test avatars inside the repo (or build/), so the crowd test no longer depends on that cache.
-- Adaptive crowd control (CrowdControl.update, off by default): today it moves a count of shown avatars (one up
-  or down per second around the target fps) and always drops the farthest. Make it spend a time budget instead,
-  using the per-avatar cost it already measures (costs(), ms/frame): the nearest ones (within ~8 blocks) and the
-  one looked at are never touched; the rest are ranked by cost x distance, so a heavy avatar far away goes first
-  and a cheap one nearby stays. Before hiding, a cheaper step for heavy avatars: scripts' RENDER/part functions
-  every other frame (animation and physics on the last result) or no part functions at all. Hysteresis (a few
-  seconds before an avatar comes back) so nobody flickers between skin and avatar.
-- Worker count: now logical cores / 2, at least 2, at most 6 (AvatarJobs.threads), fixed at start. Add a setting in
-  Performance (Auto / 1..N, applied live through setThreads) and make Auto account for the game's own load: the
-  chunk builder threads (Sodium) and Voxy compete for the same cores. Check on a hybrid CPU (P/E cores) that the
-  heaviest avatar does not land on an E-core every frame (e.g. dispatch it first, it already is) and on 4-thread
-  machines that 2 workers do not starve chunk building. The crowd A/B "+ 10 workers" mode gave nothing on this
-  machine, so more threads is not the goal; no thread per avatar (24 avatars would oversubscribe the CPU).
-- Start the heaviest avatars' jobs before the entity pass (right after extraction), if that can be done safely.
-- Typed fast paths for the hottest vector methods (dot, length, normalized, operators) without the Object[] and
-  boxing: a LuaFunction per method that checks the userdata types and calls the Java method directly.
-- ItemStackAPI.tag is converted to Lua for every new ItemStackAPI (2.4% of all worker time, one avatar reading
-  item.tag every frame): cache per item stack and component patch, keeping avatars from seeing each other's table.
-- EntityAPI.getNbt saves the entity to NBT on every call (1.2% of worker time): per-tick cache, copy for the caller.
-- Live checks the dev client cannot do: shaders (cutout instead of translucent for opaque textures goes to a
-  different Iris program), real Simple Voice Chat, Emotecraft on ExtraBone avatars.
+Only checks that need the real game and the player (the dev client cannot do them):
+- Shaders: own textures without half-transparent pixels are drawn cutout since 1.3.0, which is another Iris
+  program than translucent; look at a few avatars with shaders on.
+- Real Simple Voice Chat (FiguraSVC events), Emotecraft on avatars using ExtraBone.
+- Adaptive crowd control (Performance > Adaptive, off by default) on the server: whether thinned avatars (scripts
+  every other frame) look acceptable, and whether 8 blocks / 3 s hold feel right.
+
+How to measure: `tools/testdata.sh` (and `tools/testdata.sh heavy`) fill the test crowds; `tools/bench.sh <commit>
+<mode> [gl|vulkan] [testdata|testdata-heavy]` measures any version on them, alone and steady. Do not compare a mode
+measured right after the no-avatar mode (6) with one that is not: it runs 10-15% faster (boost clocks); the crowd
+A/B now alternates the order every round. OpenGL fps swing by +-10% between runs (same CPU times); Vulkan is
+steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores).
 
 ## Done
 - 1.0.1: LuaJ without a lock per instruction (scripts ~1.7x faster under the instruction limit), fewer
@@ -73,3 +53,22 @@ mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction co
   Даника physBone 3.5 -> 2.3 ms, slowest job 4.5 -> 3.2 ms; 24 avatars OpenGL 96 -> 125 fps, Vulkan 122 -> 162.
 - 1.4.4: LuaJ and BCEL moved into org.figuramc.* (Axiom ships unrelocated copies; mixed classes broke avatar builds).
 - 1.4.6: part world matrices and light updated again for avatars without world parts (physics hair stuck out).
+- 1.4.7: LuaJC fixes for two VerifyErrors that closed the game (found with the new test crowd, also in upstream
+  LuaJ): an upvalue read by an instruction that also overwrites or invalidates it (CALL A 1 1), and the upvalue box
+  of TESTSET made only in one branch; inner classes verified while compiling (a bad one falls back to the
+  interpreter). Lazy part world matrices (only for scripts that read partToWorldMatrix; 1.4.6 also lit every part
+  from the world). Own test crowd in testdata/ (tools/testdata.sh); texture copy race.
+- 1.4.8: customization stack reuses its entries (a PartCustomization with matrices per part per frame).
+- 1.4.9: typed vec3 paths (length, normalized, dot, cross, add/sub/mul, operators), item tags shared per item and
+  components (read-only), entity NBT once per entity and tick.
+- 1.5.0: Avatar Threads setting (0 = one per physical core, 2-6; 4 cores: 1 worker 91 fps, 2 120, 3 128; 8 cores:
+  3 149, 4 168), applied live; heaviest avatars first in the entity pass (waits 0.33 -> 0.17 ms); world matrices of
+  the worker's matrix pass lazy and in place (~40% of all allocations).
+- 1.5.1: avatars with ITEM_RENDER start their job after the layers (the item layer waited for the whole job).
+- 1.5.2: adaptive crowd control by time budget (cost x distance, thin then hide, 8 blocks and the looked-at one
+  safe, 3 s hold). Test crowd, target 25% above: 178 -> 224 fps with 13 thinned and 2 hidden.
+- Measured 1.4.6 -> 1.5.2 on the same 24 avatars (tools/bench.sh, steady, 2 passes): OpenGL 144 -> 186 fps
+  (1.5.1/1.5.2), Vulkan 263 -> 317, heavy crowd (physBone) OpenGL 98 -> 125; entity pass 1.92 -> 1.16 ms.
+  Not done, measured as not worth it: the cape layer still waits ~0.2 ms per frame for its avatar's job (cape
+  parts would have to be drawn inside the job); the pivots-only pass on the game thread (~0.5 ms for ~300 pivot
+  path parts in the crowd) cannot leave the game thread while the layers read the pivots right after it.

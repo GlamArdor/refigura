@@ -35,7 +35,7 @@ loom {
 			vmArg "-Dfabric.addMods=${(profileMods + [figuraJar]).join(File.pathSeparator)}"
 			vmArg "-Xmx6G"
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
-			vmArg "-Dfiguratest.source=C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
+			vmArg "-Dfiguratest.source=${rootDir}/../testdata-heavy"
 			programArgs "--quickPlaySingleplayer", "New World", "--username", "Glam_Ardor"
 			// -Pvulkan: the renderer the player uses
 			if (project.hasProperty("vulkan")) programArgs "--graphicsBackend", "vulkan"
