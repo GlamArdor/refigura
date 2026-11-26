@@ -91,9 +91,22 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
     // whether drawAvatar changed the model, i.e. popPose has something to restore
     @Unique
     private boolean figura$edited;
+    // a worker job held back until the layers ran (avatars with ITEM_RENDER), started at popPose
+    @Unique
+    private Runnable figura$pendingJob;
+
+    @Unique
+    private void figura$startPendingJob() {
+        Runnable pending = figura$pendingJob;
+        if (pending != null) {
+            figura$pendingJob = null;
+            pending.run();
+        }
+    }
 
     @Inject(at = @At("HEAD"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
     private void onRender(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        figura$startPendingJob(); // left over only if the last entity's submit threw
         currentAvatar = AvatarManager.getAvatar(state);
         if (currentAvatar == null)
             return;
@@ -155,7 +168,14 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             } else if (avatar.luaRuntime != null) {
                 avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
             }
-            AvatarJobs.dispatch(avatar, collector, recorder -> avatar.drawOnWorker(recorder, tickDelta, poseMatrix));
+            Runnable start = () -> AvatarJobs.dispatch(avatar, collector, recorder -> avatar.drawOnWorker(recorder, tickDelta, poseMatrix));
+            // an avatar with ITEM_RENDER scripts is asked for the held and worn items by the layers right after
+            // this, which waited for its whole job (the scripts cannot run on two threads): its job starts after
+            // the layers instead (at popPose), so ITEM_RENDER now runs before the frame's RENDER event
+            if (AvatarJobs.itemsBeforeJob && avatar.hasItemRenderEvent())
+                figura$pendingJob = start;
+            else
+                start.run();
         } else FiguraSubmitter.submit(collector, avatar, state, (av, s, bufferSource) -> {
             PartFilterScheme filter = invisible ? PartFilterScheme.PIVOTS : PartFilterScheme.MODEL;
             FiguraMod.pushProfiler(FiguraMod.MOD_ID);
@@ -231,6 +251,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
     @Inject(at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;popPose()V"), method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
     private void nullifyAvatar(S state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera, CallbackInfo ci) {
+        figura$startPendingJob();
         if (currentAvatar == null)
             return;
         if (currentAvatar.luaRuntime != null && (!figura$posed || figura$edited))

@@ -104,6 +104,8 @@ public final class AvatarJobs {
     public static double heavyMillis = 0;
     /** Switch for the crowd A/B. */
     public static boolean heavyFirst = true;
+    /** Avatars with ITEM_RENDER scripts start their job after the entity's layers (LivingEntityRendererMixin). */
+    public static boolean itemsBeforeJob = true;
 
     /**
      * Moves the entities of the most expensive avatars (by last second's cost) to the front of the entity pass, so

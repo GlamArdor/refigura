@@ -138,6 +138,6 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 		}
 	}
 	if (findProperty("figuratest.jfr")) {
-		jvmArgs "-XX:StartFlightRecording=filename=figura.jfr,settings=profile,dumponexit=true"
+		jvmArgs "-XX:StartFlightRecording=filename=figura.jfr,settings=profile,dumponexit=true" + (findProperty("figuratest.jfrwaits") ? ",jdk.ThreadPark#threshold=0ms,jdk.JavaMonitorWait#threshold=0ms,jdk.ThreadSleep#threshold=0ms,jdk.JavaMonitorEnter#threshold=0ms" : "")
 	}
 }
