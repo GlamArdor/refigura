@@ -470,6 +470,8 @@ public class PartCustomization {
         private int size = 1;
         /** Off: a new entry per push as before 1.4.8 (the game test compares both pictures). */
         public static boolean NO_POOL = false;
+        /** 1.5.4: copy only what entries are read for, skip identity multiplications (switch for the crowd A/B). */
+        public static boolean LIGHT_PUSH = true;
 
         public void push(PartCustomization customization) {
             if (size == stack.length)
@@ -479,7 +481,7 @@ public class PartCustomization {
                 newCustomization = stack[size] = new PartCustomization();
 
             // copy stack
-            if (NO_POOL) {
+            if (NO_POOL || !LIGHT_PUSH) {
                 peek().copyTo(newCustomization);
                 newCustomization.modify(customization);
             } else {

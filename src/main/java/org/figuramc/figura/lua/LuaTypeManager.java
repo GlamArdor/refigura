@@ -489,6 +489,27 @@ public class LuaTypeManager {
             return null;
     }
 
+    /** Switch for the crowd A/B (1.5.5). */
+    public static boolean internJavaStrings = true;
+    private static final Map<String, LuaString> JAVA_STRINGS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Short strings from Java (part names, ids, modes) as one LuaString each, the same object as the compiled
+     * scripts' constants (ConstantStrings): a new LuaString per call made every table lookup with it, like
+     * physBone[part:getName()], compare the bytes (about a tenth of the heavy avatars' worker time).
+     */
+    public static LuaString luaString(String s) {
+        if (!internJavaStrings || s.length() > 40)
+            return LuaValue.valueOf(s);
+        LuaString cached = JAVA_STRINGS.get(s);
+        if (cached != null)
+            return cached;
+        LuaString made = org.figuramc.luaj.vm2.lib.ConstantStrings.intern(LuaValue.valueOf(s));
+        if (JAVA_STRINGS.size() < 65536)
+            JAVA_STRINGS.put(s, made);
+        return made;
+    }
+
     public Varargs javaToLua(Object val) {
         if (val == null)
             return LuaValue.NIL;
@@ -497,7 +518,7 @@ public class LuaTypeManager {
         else if (val instanceof Double d)
             return LuaValue.valueOf(d);
         else if (val instanceof String s)
-            return LuaValue.valueOf(s);
+            return luaString(s);
         else if (val instanceof Boolean b)
             return LuaValue.valueOf(b);
         else if (val instanceof Integer i)

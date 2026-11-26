@@ -163,6 +163,13 @@ public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, Play
         PoseStack poseStack = new PoseStack();
         poseStack.pushPose();
         poseStack.last().set(pose.last());
+        // an avatar drawn on a worker gets its cape drawn by its job (the pose and rotation are known here)
+        fakeCloak.setRotation(
+                (float) Math.toRadians(6f + finalR / 2f + finalQ),
+                (float) -Math.toRadians(finalS / 2f),
+                (float) Math.toRadians(finalS / 2f)
+        );
+        boolean onWorker = avatar.requestCapeOnWorker(entity, poseStack, playerRenderState.lightCoords, tickDelta, fakeCloak);
 
         ((NodeCollectorExtension)submitNodeCollector).submitFiguraModel(avatar, playerRenderState, (avatar, renderState, multiBufferSource) -> {
             // rot
@@ -180,7 +187,8 @@ public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, Play
                     part.preTransform(model);
             }
 
-            avatar.capeRender(entity, multiBufferSource, poseStack, renderState.lightCoords, tickDelta, fakeCloak);
+            if (!onWorker)
+                avatar.capeRender(entity, multiBufferSource, poseStack, renderState.lightCoords, tickDelta, fakeCloak);
             return null;
 
         });

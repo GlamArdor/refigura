@@ -710,6 +710,10 @@ public class Avatar {
         // the full matrix pass is left to the worker (drawOnWorker); the layers drawn right after this
         // (armor, held items, parrots...) need the pivots now, so only the parts leading to them are walked here
         matricesDeferred = true;
+        synchronized (capeLock) {
+            jobOpenForCape = true;
+            capeRequest = null;
+        }
         renderer.pivotCustomizations.values().forEach(Queue::clear);
         if (renderer.hasPivotParts()) {
             immediate.pivotsOnly = true;
@@ -756,6 +760,15 @@ public class Avatar {
             r.bufferSource = bufferSource;
             render();
         }
+        // the cape asked for while this job ran: drawn here, into the job's own geometry
+        CapeRequest cape;
+        synchronized (capeLock) {
+            cape = capeRequest;
+            capeRequest = null;
+            jobOpenForCape = false;
+        }
+        if (cape != null)
+            drawCape(cape, bufferSource);
         long t3 = System.nanoTime();
         postRenderEvent(delta, poseMatrix);
         long t4 = System.nanoTime();
@@ -817,6 +830,41 @@ public class Avatar {
         // the world parts needed their matrices for light; the entity pass after it only for scripts reading them
         if (FiguraRenderer.lazyWorldMatrices && !readsWorldMatrices)
             renderer.allowMatrixUpdate = false;
+    }
+
+    /** Switch for the crowd A/B (1.5.5). */
+    public static boolean capeOnWorker = true;
+    private final Object capeLock = new Object();
+    private boolean jobOpenForCape;
+    private CapeRequest capeRequest;
+
+    private record CapeRequest(Entity entity, PoseStack stack, int light, float tickDelta, net.minecraft.client.model.geom.PartPose pose, boolean visible) {
+    }
+
+    /**
+     * The cape layer of an avatar drawn on a worker: instead of waiting for the avatar's job at the cape (it was
+     * the game thread's longest wait), the job draws the cape itself after the avatar. False when the job has
+     * already passed that point; the caller then draws the cape as before (the job is done by then).
+     */
+    public boolean requestCapeOnWorker(Entity entity, PoseStack stack, int light, float tickDelta, ModelPart cloak) {
+        if (!capeOnWorker)
+            return false;
+        synchronized (capeLock) {
+            if (!jobOpenForCape)
+                return false;
+            capeRequest = new CapeRequest(entity, stack, light, tickDelta, cloak.storePose(), cloak.visible);
+            return true;
+        }
+    }
+
+    private ModelPart capeProxy;
+
+    private void drawCape(CapeRequest request, FiguraBufferSource bufferSource) {
+        if (capeProxy == null)
+            capeProxy = new ModelPart(java.util.List.of(), java.util.Map.of());
+        capeProxy.loadPose(request.pose);
+        capeProxy.visible = request.visible;
+        capeRender(request.entity, bufferSource, request.stack, request.light, request.tickDelta, capeProxy);
     }
 
     /** Whether capeRender would draw anything. */
