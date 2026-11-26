@@ -58,9 +58,24 @@ public final class FiguraFullRun implements ClientModInitializer {
 
 			Path own = source.resolve("avatars").resolve("Пупик в чёрном пальто");
 			on(mc, () -> AvatarManager.loadLocalAvatar(own));
+			long loadStart = System.currentTimeMillis();
 			Thread.sleep(6000);
 			Avatar mine = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+			while ((mine == null || !mine.loaded) && System.currentTimeMillis() - loadStart < 120_000) {
+				Thread.sleep(500);
+				mine = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+			}
+			lines.add("own avatar ready after " + (System.currentTimeMillis() - loadStart) + " ms");
 			lines.add("own avatar: " + (mine == null ? "none" : mine.name + " loaded=" + mine.loaded + " error=" + mine.scriptError));
+			if (mine != null && !mine.loaded) {
+				// stuck: every thread's stack, to see what the avatar loader waits for
+				for (var e : Thread.getAllStackTraces().entrySet()) {
+					lines.add("THREAD " + e.getKey().getName() + " " + e.getKey().getState());
+					for (StackTraceElement el : e.getValue())
+						lines.add("    at " + el);
+				}
+				write();
+			}
 
 			List<Path> cached;
 			try (Stream<Path> files = Files.list(source.resolve("cache").resolve("avatars"))) {

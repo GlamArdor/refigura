@@ -32,10 +32,11 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
-	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik3"))
-	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik4") { exclude module: 'luaj-core' })
-	// LuaJC (compiled scripts) generates its classes with BCEL
-	include(implementation("org.apache.bcel:bcel:6.6.1"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik4"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik5") { exclude module: 'luaj-core' })
+	// LuaJC (compiled scripts) generates its classes with BCEL. LuaJ and BCEL are moved into org.figuramc.* by
+	// tools/luaj/build-luaj.sh: Axiom ships its own unrelocated copies and the game mixed their classes with ours
+	include(implementation("com.github.FiguraMC.luaj:bcel:6.6.1-figura-contik1"))
 	include(implementation("com.neovisionaries:nv-websocket-client:${project.nv_websocket}"))
 
 	// Optional integrations: only compiled against, the player brings the mods.

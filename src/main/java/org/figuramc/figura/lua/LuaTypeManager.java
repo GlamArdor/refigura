@@ -6,16 +6,16 @@ import net.minecraft.network.chat.ComponentSerialization;
 import org.figuramc.figura.lua.docs.FiguraDocsManager;
 import org.figuramc.figura.lua.docs.LuaTypeDoc;
 import org.figuramc.figura.utils.TextUtils;
-import org.luaj.vm2.*;
-import org.luaj.vm2.lib.OneArgFunction;
-import org.luaj.vm2.lib.TwoArgFunction;
-import org.luaj.vm2.lib.VarArgFunction;
+import org.figuramc.luaj.vm2.*;
+import org.figuramc.luaj.vm2.lib.OneArgFunction;
+import org.figuramc.luaj.vm2.lib.TwoArgFunction;
+import org.figuramc.luaj.vm2.lib.VarArgFunction;
 
 import java.lang.reflect.*;
 import java.util.*;
 
 import static java.util.Map.entry;
-import static org.luaj.vm2.LuaValue.*;
+import static org.figuramc.luaj.vm2.LuaValue.*;
 
 /**
  * One LuaTypeManager per LuaRuntime, so that people can be allowed to edit the metatables within.
@@ -118,7 +118,7 @@ public class LuaTypeManager {
     }
 
     private static LuaString key(String name) {
-        return KEYS.computeIfAbsent(name, n -> org.luaj.vm2.lib.ConstantStrings.intern(LuaString.valueOf(n)));
+        return KEYS.computeIfAbsent(name, n -> org.figuramc.luaj.vm2.lib.ConstantStrings.intern(LuaString.valueOf(n)));
     }
 
     private static boolean hasShortMethodName(Class<?> clazz) {
@@ -171,9 +171,9 @@ public class LuaTypeManager {
                 case "java.lang.Float", "float" -> K_FLOAT;
                 case "java.lang.Integer", "int" -> K_INT;
                 case "java.lang.Long", "long" -> K_LONG;
-                case "org.luaj.vm2.LuaTable" -> K_TABLE;
-                case "org.luaj.vm2.LuaFunction" -> K_FUNCTION;
-                case "org.luaj.vm2.LuaValue" -> K_VALUE;
+                case "org.figuramc.luaj.vm2.LuaTable" -> K_TABLE;
+                case "org.figuramc.luaj.vm2.LuaFunction" -> K_FUNCTION;
+                case "org.figuramc.luaj.vm2.LuaValue" -> K_VALUE;
                 case "java.lang.Object" -> K_OBJECT;
                 default -> types[i].isArray() ? K_ARRAY : K_USERDATA;
             };
@@ -451,9 +451,9 @@ public class LuaTypeManager {
                     case "[Ljava.lang.Float;", "[F" -> (float) args.checkdouble(argIndex);
                     case "[Ljava.lang.Integer;", "[I" -> args.checkint(argIndex);
                     case "[Ljava.lang.Long;", "[J" -> args.checklong(argIndex);
-                    case "[Lorg.luaj.vm2.LuaTable;" -> args.checktable(argIndex);
-                    case "[Lorg.luaj.vm2.LuaFunction;" -> args.checkfunction(argIndex);
-                    case "[Lorg.luaj.vm2.LuaValue;" -> args.arg(argIndex);
+                    case "[Lorg.figuramc.luaj.vm2.LuaTable;" -> args.checktable(argIndex);
+                    case "[Lorg.figuramc.luaj.vm2.LuaFunction;" -> args.checkfunction(argIndex);
+                    case "[Lorg.figuramc.luaj.vm2.LuaValue;" -> args.arg(argIndex);
                     case "[Ljava.lang.Object;" -> luaToJava(args.arg(argIndex));
                     default -> args.checkuserdata(argIndex, argumentType);
                 };

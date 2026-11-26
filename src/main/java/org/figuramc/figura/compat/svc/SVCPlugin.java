@@ -12,10 +12,10 @@ import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
 import org.figuramc.figura.lua.FiguraLuaRuntime;
 import org.figuramc.figura.lua.api.event.LuaEvent;
-import org.luaj.vm2.LuaNumber;
-import org.luaj.vm2.LuaString;
-import org.luaj.vm2.LuaTable;
-import org.luaj.vm2.Varargs;
+import org.figuramc.luaj.vm2.LuaNumber;
+import org.figuramc.luaj.vm2.LuaString;
+import org.figuramc.luaj.vm2.LuaTable;
+import org.figuramc.luaj.vm2.Varargs;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;

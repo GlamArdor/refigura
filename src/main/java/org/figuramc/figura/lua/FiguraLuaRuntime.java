@@ -20,12 +20,12 @@ import org.figuramc.figura.lua.api.ping.PingAPI;
 import org.figuramc.figura.lua.api.vanilla_model.VanillaModelAPI;
 import org.figuramc.figura.permissions.Permissions;
 import org.figuramc.figura.utils.PathUtils;
-import org.luaj.vm2.*;
-import org.luaj.vm2.compiler.LuaC;
-import org.luaj.vm2.lib.*;
-import org.luaj.vm2.lib.jse.JseBaseLib;
-import org.luaj.vm2.lib.jse.JseMathLib;
-import org.luaj.vm2.lib.jse.JseStringLib;
+import org.figuramc.luaj.vm2.*;
+import org.figuramc.luaj.vm2.compiler.LuaC;
+import org.figuramc.luaj.vm2.lib.*;
+import org.figuramc.luaj.vm2.lib.jse.JseBaseLib;
+import org.figuramc.luaj.vm2.lib.jse.JseMathLib;
+import org.figuramc.luaj.vm2.lib.jse.JseStringLib;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -478,7 +478,7 @@ public class FiguraLuaRuntime {
 
     public void setInstructionLimit(int limit) {
         // compiled code charges whichever globals this thread runs now
-        org.luaj.vm2.lib.DebugLib.setCompiledGlobals(userGlobals);
+        org.figuramc.luaj.vm2.lib.DebugLib.setCompiledGlobals(userGlobals);
         userGlobals.running.state.bytecodes = 0;
         setHookFunction.invoke(LuaValue.varargsOf(onReachedLimit, LuaValue.EMPTYSTRING, LuaValue.valueOf(Math.max(limit, 1))));
     }
@@ -540,7 +540,7 @@ public class FiguraLuaRuntime {
     }
 
     /** Generated classes by script file name and source, shared by every avatar that brings the same script. */
-    private static final Map<String, org.luaj.vm2.luajc.JavaGen> GENERATED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, org.figuramc.luaj.vm2.luajc.JavaGen> GENERATED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Script files compiled ahead (see precompile), by name; only these run compiled. */
     private static final java.util.Set<String> COMPILE_FAILURES = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -557,15 +557,15 @@ public class FiguraLuaRuntime {
             String name = script.getKey();
             try {
                 long t0 = System.nanoTime();
-                org.luaj.vm2.Prototype prototype = userGlobals.compilePrototype(new java.io.StringReader(script.getValue()), name);
+                org.figuramc.luaj.vm2.Prototype prototype = userGlobals.compilePrototype(new java.io.StringReader(script.getValue()), name);
                 String file = luaJCSourceName(name);
                 String classname = javaClassName(file);
                 long t1 = System.nanoTime();
                 // the same library (animation helpers...) comes with many avatars: generated once per session
                 String key = file + "\n" + script.getValue();
-                org.luaj.vm2.luajc.JavaGen gen = GENERATED.get(key);
+                org.figuramc.luaj.vm2.luajc.JavaGen gen = GENERATED.get(key);
                 if (gen == null) {
-                    gen = new org.luaj.vm2.luajc.JavaGen(prototype, classname, file, false);
+                    gen = new org.figuramc.luaj.vm2.luajc.JavaGen(prototype, classname, file, false);
                     if (GENERATED.size() > 256)
                         GENERATED.clear();
                     GENERATED.put(key, gen);
@@ -576,7 +576,7 @@ public class FiguraLuaRuntime {
                     FiguraMod.LOGGER.debug("Script {} of {} has a function too big to compile, interpreting it", name, owner.entityName);
                     continue;
                 }
-                org.luaj.vm2.luajc.JavaLoader loader = new org.luaj.vm2.luajc.JavaLoader();
+                org.figuramc.luaj.vm2.luajc.JavaLoader loader = new org.figuramc.luaj.vm2.luajc.JavaLoader();
                 loader.include(gen);
                 // made (and so verified) here; the environment is set when the script is required
                 LuaFunction function = (LuaFunction) loader.loadClass(gen.classname).getDeclaredConstructor().newInstance();
@@ -601,11 +601,11 @@ public class FiguraLuaRuntime {
     /** HotSpot leaves methods over 8000 bytes of bytecode to its interpreter (DontCompileHugeMethods). */
     private static final int HUGE_METHOD = 8000;
 
-    private static boolean hasHugeMethod(org.luaj.vm2.luajc.JavaGen gen) {
+    private static boolean hasHugeMethod(org.figuramc.luaj.vm2.luajc.JavaGen gen) {
         try {
-            org.apache.bcel.classfile.JavaClass parsed = new org.apache.bcel.classfile.ClassParser(new java.io.ByteArrayInputStream(gen.bytecode), gen.classname).parse();
-            for (org.apache.bcel.classfile.Method method : parsed.getMethods()) {
-                org.apache.bcel.classfile.Code code = method.getCode();
+            org.figuramc.bcel.classfile.JavaClass parsed = new org.figuramc.bcel.classfile.ClassParser(new java.io.ByteArrayInputStream(gen.bytecode), gen.classname).parse();
+            for (org.figuramc.bcel.classfile.Method method : parsed.getMethods()) {
+                org.figuramc.bcel.classfile.Code code = method.getCode();
                 if (code != null && code.getCode().length > HUGE_METHOD)
                     return true;
             }
@@ -613,16 +613,16 @@ public class FiguraLuaRuntime {
             return true;
         }
         if (gen.inners != null)
-            for (org.luaj.vm2.luajc.JavaGen inner : gen.inners)
+            for (org.figuramc.luaj.vm2.luajc.JavaGen inner : gen.inners)
                 if (hasHugeMethod(inner))
                     return true;
         return false;
     }
 
-    private static int countPrototypes(org.luaj.vm2.Prototype p) {
+    private static int countPrototypes(org.figuramc.luaj.vm2.Prototype p) {
         int n = 1;
         if (p.p != null)
-            for (org.luaj.vm2.Prototype child : p.p)
+            for (org.figuramc.luaj.vm2.Prototype child : p.p)
                 n += countPrototypes(child);
         return n;
     }

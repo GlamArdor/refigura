@@ -20,7 +20,7 @@ import org.figuramc.figura.lua.docs.LuaFieldDoc;
 import org.figuramc.figura.lua.docs.LuaMethodDoc;
 import org.figuramc.figura.lua.docs.LuaTypeDoc;
 import org.figuramc.figura.utils.LuaUtils;
-import org.luaj.vm2.LuaTable;
+import org.figuramc.luaj.vm2.LuaTable;
 
 import java.util.*;
 

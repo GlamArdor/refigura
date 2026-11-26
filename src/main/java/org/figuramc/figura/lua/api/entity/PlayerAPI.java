@@ -19,9 +19,9 @@ import org.figuramc.figura.math.vector.FiguraVec3;
 import org.figuramc.figura.mixin.FoodDataMixin;
 import org.figuramc.figura.mixin.PlayerModelTypeAccessor;
 import org.figuramc.figura.utils.EntityUtils;
-import org.luaj.vm2.LuaError;
-import org.luaj.vm2.LuaTable;
-import org.luaj.vm2.LuaValue;
+import org.figuramc.luaj.vm2.LuaError;
+import org.figuramc.luaj.vm2.LuaTable;
+import org.figuramc.luaj.vm2.LuaValue;
 
 import java.util.HashMap;
 import java.util.Locale;

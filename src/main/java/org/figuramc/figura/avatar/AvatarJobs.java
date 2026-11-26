@@ -38,7 +38,7 @@ public final class AvatarJobs {
         @Override
         public Thread newThread(Runnable r) {
             // a CountingThread: compiled Lua finds the globals to charge in a field instead of a ThreadLocal
-            Thread t = new org.luaj.vm2.lib.DebugLib.CountingThread(r, "Figura Avatar " + n.incrementAndGet());
+            Thread t = new org.figuramc.luaj.vm2.lib.DebugLib.CountingThread(r, "Figura Avatar " + n.incrementAndGet());
             t.setDaemon(true);
             // below the game thread: when the machine is busy, the game thread must not wait for a core
             t.setPriority(Thread.NORM_PRIORITY - 2);

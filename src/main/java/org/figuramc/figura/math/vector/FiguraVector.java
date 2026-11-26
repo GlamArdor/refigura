@@ -3,9 +3,9 @@ package org.figuramc.figura.math.vector;
 import org.figuramc.figura.lua.FiguraLuaPrinter;
 import org.figuramc.figura.math.matrix.FiguraMatrix;
 import org.figuramc.figura.utils.MathUtils;
-import org.luaj.vm2.LuaInteger;
-import org.luaj.vm2.LuaString;
-import org.luaj.vm2.LuaValue;
+import org.figuramc.luaj.vm2.LuaInteger;
+import org.figuramc.luaj.vm2.LuaString;
+import org.figuramc.luaj.vm2.LuaValue;
 
 public abstract class FiguraVector<T extends FiguraVector<T, M>, M extends FiguraMatrix<M, T>> {
 

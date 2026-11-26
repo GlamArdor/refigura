@@ -1,7 +1,7 @@
 package org.figuramc.figura.lua;
 
-import org.luaj.vm2.LuaTable;
-import org.luaj.vm2.LuaValue;
+import org.figuramc.luaj.vm2.LuaTable;
+import org.figuramc.luaj.vm2.LuaValue;
 
 /**
  * The metatable of a Java type. Every field read and method call on its userdata (v.x, v:dot(w)) looks __index up

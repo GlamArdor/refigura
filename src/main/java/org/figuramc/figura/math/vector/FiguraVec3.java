@@ -10,9 +10,9 @@ import org.figuramc.figura.utils.LuaUtils;
 import org.figuramc.figura.utils.MathUtils;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
-import org.luaj.vm2.LuaError;
-import org.luaj.vm2.LuaFunction;
-import org.luaj.vm2.LuaValue;
+import org.figuramc.luaj.vm2.LuaError;
+import org.figuramc.luaj.vm2.LuaFunction;
+import org.figuramc.luaj.vm2.LuaValue;
 
 @LuaWhitelist
 @LuaTypeDoc(
