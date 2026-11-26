@@ -143,7 +143,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 		fileTree(mods) { include "entityculling*.jar" }.each { it.delete() }
 		if (findProperty("figuratest.culling")) {
 			copy {
-				from fileTree("C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3/mods") { include "entityculling*.jar" }
+				from fileTree(contik_mods) { include "entityculling*.jar" }
 				into mods
 			}
 		}

@@ -4,7 +4,8 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version '1.19.1'
 }
 
-def profile = 'C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3'
+// contik_profile: the Modrinth App profile folder, set in gradle.properties
+def profile = findProperty('contik_profile')
 def figuraJar = fileTree('../build/libs') { include 'refigura-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
 
 dependencies {

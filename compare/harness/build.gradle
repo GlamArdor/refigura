@@ -5,7 +5,8 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version '1.19.1'
 }
 
-def profile = 'C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3'
+// contik_profile: the Modrinth App profile folder, set in gradle.properties
+def profile = findProperty('contik_profile')
 def figuraJar = file(project.findProperty("jar") ?: fileTree('../../build/libs') { include 'figura-unified-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last())
 def fabricApi = file("${profile}/mods/fabric-api-0.166.2+26.3.jar")
 

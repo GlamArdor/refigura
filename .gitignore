@@ -17,3 +17,4 @@ compare/harness/build/
 compare/harness/.gradle/
 compare/harness/run.log
 compare/*.jar
+dist/
