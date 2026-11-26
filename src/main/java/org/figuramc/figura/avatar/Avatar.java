@@ -728,6 +728,8 @@ public class Avatar {
     public final long[] workerPhaseNanos = new long[5];
     /** Calls of part render functions (preRender, midRender, postRender) and the time in them, for tests. */
     public long partFunctionNanos, partFunctionCalls;
+    /** midRender calls by render mode: which drawings of the avatar run the scripts' part functions. */
+    public final long[] midRenderByMode = new long[org.figuramc.figura.model.rendering.EntityRenderMode.values().length];
 
     public void drawOnWorker(FiguraBufferSource bufferSource, float delta, FiguraMat4 poseMatrix) {
         long t0 = System.nanoTime();
@@ -769,8 +771,12 @@ public class Avatar {
 
     /** What worldRender does to pivots before an entity's own pass, for when the world pass is skipped. */
     public void resetPivots() {
-        if (renderer != null)
-            renderer.pivotCustomizations.values().clear();
+        if (renderer == null)
+            return;
+        renderer.pivotCustomizations.values().clear();
+        // worldRender also lets the entity pass after it recalculate the parts' world matrices and light: without
+        // this, partToWorldMatrix of avatars with no world parts stayed stale (physics libraries bent hair sideways)
+        renderer.allowMatrixUpdate = renderer.updateLight = true;
     }
 
     public synchronized void worldRender(Entity entity, double camX, double camY, double camZ, PoseStack stack, FiguraBufferSource bufferSource, int lightFallback, float tickDelta, EntityRenderMode mode) {

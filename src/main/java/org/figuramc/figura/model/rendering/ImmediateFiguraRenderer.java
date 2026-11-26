@@ -346,6 +346,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             avatar.run(part.midRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
             avatar.partFunctionNanos += System.nanoTime() - callStart;
             avatar.partFunctionCalls++;
+            avatar.midRenderByMode[avatar.renderMode.ordinal()]++;
         }
 
         // render this

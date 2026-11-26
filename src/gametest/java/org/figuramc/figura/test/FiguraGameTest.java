@@ -80,6 +80,72 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.info("own avatar folder not found: " + own);
 			}
 
+			// -Pfiguratest.only=look: the own avatar from behind with the 1.4 bridge and without it, for comparing by eye
+			if ("look".equals(System.getProperty("figuratest.only"))) {
+				ctx.runOnClient(mc -> {
+
+					mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+				});
+				{
+					Avatar me = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(mc.player.getUUID()));
+					long[] before = me.midRenderByMode.clone();
+					long f0 = org.figuramc.figura.FiguraMod.frames;
+					ctx.waitTicks(60);
+					long frames = Math.max(1, org.figuramc.figura.FiguraMod.frames - f0);
+					StringBuilder sb = new StringBuilder("midRender calls per frame by mode:");
+					var modes = org.figuramc.figura.model.rendering.EntityRenderMode.values();
+					for (int i = 0; i < modes.length; i++)
+						if (me.midRenderByMode[i] != before[i])
+							sb.append(' ').append(modes[i]).append('=').append(String.format(Locale.ROOT, "%.2f", (me.midRenderByMode[i] - before[i]) / (double) frames));
+					log.info(sb.toString());
+				}
+				// where the parts with physics are in the world, relative to the player, seen from behind and the front:
+				// world positions must not depend on the camera
+				for (int round = 0; round < 3; round++) {
+					boolean shortcuts = round != 1;
+					CameraType cam = CameraType.THIRD_PERSON_BACK;
+					ctx.runOnClient(mc -> {
+						mc.options.setCameraType(cam);
+						org.figuramc.figura.model.rendering.RenderShortcuts.on = shortcuts;
+					});
+					log.info("shortcuts " + shortcuts);
+					ctx.waitTicks(40);
+					String parts = ctx.computeOnClient(mc -> {
+						Avatar me = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+						StringBuilder sb = new StringBuilder();
+						java.util.ArrayDeque<org.figuramc.figura.model.FiguraModelPart> todo = new java.util.ArrayDeque<>();
+						todo.add(me.renderer.root);
+						var p = mc.player.position();
+						var cp = mc.gameRenderer.mainCamera().position();
+						sb.append(String.format(Locale.ROOT, "player %.2f %.2f %.2f yaw %.0f body %.0f, camera %.2f %.2f %.2f;", p.x, p.y, p.z, mc.player.getYRot(), mc.player.yBodyRot, cp.x, cp.y, cp.z));
+						sb.append(" posMat ").append(me.renderer.posMat.toString().replace((char) 10, ' ')).append(" camToWorld ")
+								.append(org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.CAMERA_POS_TO_WORLD_MATRIX.toString().replace((char) 10, ' ')).append(";");
+						while (!todo.isEmpty()) {
+							var part = todo.poll();
+							todo.addAll(part.children);
+							if (part.midRender == null)
+								continue;
+							var w = part.savedPartToWorldMat.apply(0d, 0d, 0d);
+							sb.append(String.format(Locale.ROOT, " %s %.2f %.2f %.2f", part.name, w.x - p.x, w.y - p.y, w.z - p.z));
+							if (part.name.equals("MidHair") || part.name.equals("MidHair2"))
+								sb.append(" [pivot ").append(part.customization.getPivot()).append(" offsetPivot ").append(part.customization.getOffsetPivot())
+										.append(" world ").append(part.savedPartToWorldMat.toString().replace((char) 10, ' ')).append(" model ").append(part.customization.positionMatrix.toString().replace((char) 10, ' ')).append("]");
+						}
+						return sb.toString();
+					});
+					log.info(cam + ": " + parts);
+					ctx.takeScreenshot("figura-look-shortcuts-" + shortcuts);
+				}
+				for (boolean bridge : new boolean[]{true, false, true}) {
+					ctx.runOnClient(mc -> org.figuramc.figura.lua.LuaTypeManager.fastBridge = bridge);
+					ctx.waitTicks(80);
+					ctx.takeScreenshot("figura-look-" + (bridge ? "bridge" : "reflection"));
+				}
+				ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+				log.finish();
+				return;
+			}
+
 			// compiled Lua against the shortcuts of the Lua-Java bridge (-Pfiguratest.only=bridge runs only this)
 			LuaBridgeTest.run(ctx, log);
 			if ("bridge".equals(System.getProperty("figuratest.only"))) {

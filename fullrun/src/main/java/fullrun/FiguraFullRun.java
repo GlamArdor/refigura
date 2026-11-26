@@ -48,6 +48,7 @@ public final class FiguraFullRun implements ClientModInitializer {
 			Path source = Path.of(System.getProperty("figuratest.source"));
 
 			on(mc, () -> {
+				mc.options.pauseOnLostFocus = false; // a click elsewhere must not pause the scripts' physics
 				mc.options.framerateLimit().set(260);
 				mc.options.enableVsync().set(false);
 				mc.options.inactivityFpsLimit().set(net.minecraft.client.InactivityFpsLimit.MINIMIZED);
@@ -56,7 +57,9 @@ public final class FiguraFullRun implements ClientModInitializer {
 			Thread.sleep(3000);
 			lines.add(String.format(Locale.ROOT, "fps without avatars: %.0f", fps(5000)));
 
-			Path own = source.resolve("avatars").resolve("Пупик в чёрном пальто");
+			// -Plook=<folder>: that avatar, shots from behind and the front, then quit
+			String look = System.getProperty("fullrun.look");
+			Path own = source.resolve("avatars").resolve(look != null ? look : "Пупик в чёрном пальто");
 			on(mc, () -> AvatarManager.loadLocalAvatar(own));
 			long loadStart = System.currentTimeMillis();
 			Thread.sleep(6000);
@@ -67,6 +70,37 @@ public final class FiguraFullRun implements ClientModInitializer {
 			}
 			lines.add("own avatar ready after " + (System.currentTimeMillis() - loadStart) + " ms");
 			lines.add("own avatar: " + (mine == null ? "none" : mine.name + " loaded=" + mine.loaded + " error=" + mine.scriptError));
+			if (look != null) {
+				on(mc, () -> {
+					mc.options.pauseOnLostFocus = false;
+					mc.gui.setScreen(null);
+					mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+				});
+				Thread.sleep(2000);
+				{
+					Avatar me = mine;
+					long[] before = me.midRenderByMode.clone();
+					long f0 = FiguraMod.frames;
+					Thread.sleep(3000);
+					lines.add(midRenderModes(me, before, FiguraMod.frames - f0));
+					lines.add("user set (ENTITY_INIT ran): " + (me.luaRuntime != null && me.luaRuntime.getUser() != null)
+							+ ", parts with midRender: " + countMid(me.renderer.root) + ", missing permissions: " + me.noPermissions
+							+ ", init instructions " + me.init.post() + ", render mode " + me.renderMode + ", error " + (me.errorText == null ? "-" : me.errorText.getString()));
+				}
+				for (CameraType camera : new CameraType[]{CameraType.THIRD_PERSON_BACK, CameraType.THIRD_PERSON_FRONT}) {
+					on(mc, () -> {
+						mc.gui.setScreen(null);
+						mc.options.setCameraType(camera);
+					});
+					Thread.sleep(4000);
+					shot(mc, "figura-look-" + camera.name().toLowerCase(Locale.ROOT) + ".png");
+				}
+				Thread.sleep(1000);
+				lines.add("look shots taken");
+				write();
+				on(mc, mc::stop);
+				return;
+			}
 			if (mine != null && !mine.loaded) {
 				// stuck: every thread's stack, to see what the avatar loader waits for
 				for (var e : Thread.getAllStackTraces().entrySet()) {
@@ -164,6 +198,29 @@ public final class FiguraFullRun implements ClientModInitializer {
 	private static void shot(Minecraft mc, String name) throws InterruptedException {
 		mc.execute(() -> Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, message -> { }));
 		Thread.sleep(1500);
+	}
+
+	static String midRenderModes(Avatar a, long[] before, long frames) {
+		StringBuilder sb = new StringBuilder("midRender calls per frame by mode:");
+		org.figuramc.figura.model.rendering.EntityRenderMode[] modes = org.figuramc.figura.model.rendering.EntityRenderMode.values();
+		for (int i = 0; i < modes.length; i++)
+			if (a.midRenderByMode[i] != before[i])
+				sb.append(' ').append(modes[i]).append('=').append(String.format(java.util.Locale.ROOT, "%.2f", (a.midRenderByMode[i] - before[i]) / (double) Math.max(1, frames)));
+		return sb.toString();
+	}
+
+	static int countMid(org.figuramc.figura.model.FiguraModelPart p) {
+		if (p == null)
+			return 0;
+		int n;
+		try { // by reflection: LuaJ is not on this project's compile path
+			n = org.figuramc.figura.model.FiguraModelPart.class.getField("midRender").get(p) != null ? 1 : 0;
+		} catch (ReflectiveOperationException e) {
+			n = 0;
+		}
+		for (var c : p.children)
+			n += countMid(c);
+		return n;
 	}
 
 	private static void write() {

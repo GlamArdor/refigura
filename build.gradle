@@ -112,6 +112,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.warmup") != null) systemProperty "figuratest.warmup", findProperty("figuratest.warmup") == "0" ? "false" : "true"
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
+	if (findProperty("figuratest.own")) systemProperty "figuratest.own", findProperty("figuratest.own")
 	jvmArgs "-Xmx6G"
 	// -Pfiguratest.vulkan: the same test on the Vulkan renderer
 	if (findProperty("figuratest.vulkan")) args "--graphicsBackend", "vulkan"
