@@ -252,8 +252,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         FiguraMod.pushProfiler("predicate");
         Boolean thisPassedPredicate = currentFilterScheme.test(part.parentType, prevPredicate);
         if (thisPassedPredicate == null || (!custom.visible)) {
-            if (part.parentType.isRenderLayer)
-                part.savedCustomization = customizationStack.peek();
+            if (part.parentType.isRenderLayer) {
+                // a copy: stack entries are reused after they are popped
+                PartCustomization saved = new PartCustomization();
+                customizationStack.peek().copyTo(saved);
+                part.savedCustomization = saved;
+            }
             FiguraMod.popProfiler(2);
             return true;
         }

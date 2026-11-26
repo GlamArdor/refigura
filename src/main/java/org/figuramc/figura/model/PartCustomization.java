@@ -400,35 +400,42 @@ public class PartCustomization {
 
     public static class PartCustomizationStack {
 
-        // a plain list instead of java.util.Stack: that one locks on every push and pop
-        private final java.util.ArrayList<PartCustomization> stack = new java.util.ArrayList<>();
-
-        {
-            stack.add(new PartCustomization());
-        }
+        // a plain array instead of java.util.Stack: that one locks on every push and pop. Popped entries stay
+        // allocated and are reused by the next push (a customization and its matrices per part per frame were
+        // most of the garbage of drawing), so an entry from peek() is only valid until it is popped
+        private PartCustomization[] stack = {new PartCustomization()};
+        private int size = 1;
 
         public void push(PartCustomization customization) {
+            if (size == stack.length)
+                stack = java.util.Arrays.copyOf(stack, size * 2);
+            PartCustomization newCustomization = stack[size];
+            if (newCustomization == null)
+                newCustomization = stack[size] = new PartCustomization();
+
             // copy stack
-            PartCustomization newCustomization = new PartCustomization();
             peek().copyTo(newCustomization);
 
             // modify
             newCustomization.modify(customization);
 
-            // add
-            stack.add(newCustomization);
+            size++;
         }
 
         public void pop() {
-            stack.remove(stack.size() - 1);
+            if (size <= 0)
+                throw new IndexOutOfBoundsException("pop of an empty customization stack");
+            size--;
         }
 
         public PartCustomization peek() {
-            return stack.get(stack.size() - 1);
+            if (size <= 0)
+                throw new IndexOutOfBoundsException("peek of an empty customization stack");
+            return stack[size - 1];
         }
 
         public boolean isEmpty() {
-            return stack.size() == 1;
+            return size == 1;
         }
     }
 }
