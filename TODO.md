@@ -3,13 +3,18 @@
 Work list for the fork, taken from the top. Done items move to the bottom with the version.
 
 ## Next
-After 1.3.1 the frame with 24 avatars is bound by the single heaviest avatar: Даника's job (~5 ms on one worker)
-is dispatched first in the pass and the game thread waits ~2 ms for it at the end of submitFeatures. Its time is
-6 part midRender calls of physBoneAPI (~0.7 ms each: vector math over collider faces through the Lua-Java bridge).
-Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 -Pfiguratest.modes=3,4,6` (~2 min).
-- Lua-Java bridge: Method.invoke per call; generated invokers (or MethodHandles held as constants) for
-  FiguraVec3/FiguraMat4 methods and operators; fewer FiguraVec3 allocations for operator results.
+After 1.4.0 Даника's job is ~3.2 ms (physBone part functions ~2.3 ms in 6 calls) and the game thread waits
+~0.85 ms for it at the end of submitFeatures. What is left in physBone: plain Lua table reads of the script's own
+tables (face.normals, curPhysBone.*), method lookups in the type's index table, argument conversion in the wrapper
+(isnil/narg/checkuserdata per argument), LuaDouble boxing of results.
+Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 -Pfiguratest.modes=4,7,6` (~2 min,
+mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction counting are in both).
 - Start the heaviest avatars' jobs before the entity pass (right after extraction), if that can be done safely.
+- Typed fast paths for the hottest vector methods (dot, length, normalized, operators) without the Object[] and
+  boxing: a LuaFunction per method that checks the userdata types and calls the Java method directly.
+- ItemStackAPI.tag is converted to Lua for every new ItemStackAPI (2.4% of all worker time, one avatar reading
+  item.tag every frame): cache per item stack and component patch, keeping avatars from seeing each other's table.
+- EntityAPI.getNbt saves the entity to NBT on every call (1.2% of worker time): per-tick cache, copy for the caller.
 - Live checks the dev client cannot do: shaders (cutout instead of translucent for opaque textures goes to a
   different Iris program), real Simple Voice Chat, Emotecraft on ExtraBone avatars.
 
@@ -40,3 +45,11 @@ Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 
   waits overslept by up to a millisecond on Windows, also inside awaitJob during the pass). Crowd A/B, 24 avatars:
   OpenGL 65 -> 96 fps (no avatars 683), Vulkan 80 -> 122 fps (no avatars 1186). Entity Culling (checked in the
   game test with -Pfiguratest.culling, -Pfiguratest.only=culling) leaves avatars behind a wall undrawn: 0 of 24.
+- 1.4.0: Lua-Java bridge: whitelisted methods called through LambdaMetafactory invokers instead of Method.invoke
+  (one per method for the game), results converted by declared type, vector components (v.x, v[1]) read without
+  the reflective __index; type metatables keep __index in a field (TypeMetatable) and use LuaJ's own metamethod
+  strings, so metamethod lookups end at the identity check; LuaJC string constants pooled (ConstantStrings), so a
+  table key written in one compiled function and read in another is one string; instruction counting reads the
+  worker thread's field instead of a ThreadLocal and divides only at the limit (luaj-core contik3, jse contik4).
+  Game test: bridge semantics and the instruction limit of compiled Lua (-Pfiguratest.only=bridge).
+  Даника physBone 3.5 -> 2.3 ms, slowest job 4.5 -> 3.2 ms; 24 avatars OpenGL 96 -> 125 fps, Vulkan 122 -> 162.

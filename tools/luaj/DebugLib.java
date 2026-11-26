@@ -481,18 +481,39 @@ public class DebugLib extends TwoArgFunction {
 	// ContikRP fork: instruction counting for Lua compiled to Java bytecode (LuaJC), whose code never calls
 	// onInstruction. The generated code calls useInstructions with the length of each basic block it enters;
 	// the runtime that is executing says which globals to charge through COMPILED_GLOBALS.
+	// The globals sit in a field of the thread when it is a CountingThread (the avatar workers): useInstructions
+	// runs for every basic block, and the ThreadLocal lookup was most of its cost in tight loops.
 	public static final ThreadLocal<Globals> COMPILED_GLOBALS = new ThreadLocal<Globals>();
 
+	public static class CountingThread extends Thread {
+		public Globals compiledGlobals;
+
+		public CountingThread(Runnable r, String name) {
+			super(r, name);
+		}
+	}
+
+	public static void setCompiledGlobals(Globals g) {
+		Thread t = Thread.currentThread();
+		if (t instanceof CountingThread)
+			((CountingThread) t).compiledGlobals = g;
+		else
+			COMPILED_GLOBALS.set(g);
+	}
+
 	public static void useInstructions(int n) {
-		Globals g = COMPILED_GLOBALS.get();
+		Thread t = Thread.currentThread();
+		Globals g = t instanceof CountingThread ? ((CountingThread) t).compiledGlobals : COMPILED_GLOBALS.get();
 		if (g == null || g.debuglib == null)
 			return;
 		LuaThread.State s = g.running.state;
 		if (s.inhook || s.hookfunc == null)
 			return;
-		int before = s.bytecodes;
-		s.bytecodes = before + n;
-		if (s.hookcount > 0 && s.bytecodes / s.hookcount != before / s.hookcount)
+		int before = s.bytecodes, after = before + n;
+		s.bytecodes = after;
+		// below the count no multiple of it is crossed: the two divisions only once it is reached
+		int count = s.hookcount;
+		if (count > 0 && after >= count && after / count != before / count)
 			g.debuglib.callHook(s, COUNT, NIL);
 	}
 

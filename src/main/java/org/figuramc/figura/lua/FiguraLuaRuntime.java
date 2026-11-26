@@ -478,7 +478,7 @@ public class FiguraLuaRuntime {
 
     public void setInstructionLimit(int limit) {
         // compiled code charges whichever globals this thread runs now
-        org.luaj.vm2.lib.DebugLib.COMPILED_GLOBALS.set(userGlobals);
+        org.luaj.vm2.lib.DebugLib.setCompiledGlobals(userGlobals);
         userGlobals.running.state.bytecodes = 0;
         setHookFunction.invoke(LuaValue.varargsOf(onReachedLimit, LuaValue.EMPTYSTRING, LuaValue.valueOf(Math.max(limit, 1))));
     }

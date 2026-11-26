@@ -22,6 +22,9 @@ import static org.luaj.vm2.LuaValue.*;
  */
 public class LuaTypeManager {
 
+    /** Direct calls, typed results and vector components without reflection; off only for the crowd A/B. */
+    public static boolean fastBridge = true;
+
     private final Map<Class<?>, LuaTable> metatables = new HashMap<>();
 
     public void generateMetatableFor(Class<?> clazz) {
@@ -35,7 +38,7 @@ public class LuaTypeManager {
             generateMetatableFor(clazz.getSuperclass());
         } catch (IllegalArgumentException ignored) {}
 
-        LuaTable metatable = new LuaTable();
+        LuaTable metatable = new TypeMetatable();
 
         LuaTable indexTable = new LuaTable();
         Class<?> currentClass = clazz;
@@ -49,10 +52,18 @@ public class LuaTypeManager {
                     if (metatable.rawget(name) == LuaValue.NIL) { // Only add the most recently declared metamethod, in the most specific subclass.
                         if (name.equals("__index")) {
                             // Custom __index implementation. First checks the regular __index table, and if it gets NIL, then calls the custom-defined __index function.
-                            metatable.set("__index", new TwoArgFunction() {
+                            // vectors: one-letter components (v.x) straight from the fields, before the method table
+                            // (no whitelisted method has a one-letter name, checked below)
+                            boolean vector = org.figuramc.figura.math.vector.FiguraVector.class.isAssignableFrom(clazz) && !hasShortMethodName(clazz);
+                            metatable.set(INDEX, new TwoArgFunction() {
                                 final LuaFunction wrappedIndexer = getWrapper(method);
                                 @Override
                                 public LuaValue call(LuaValue arg1, LuaValue arg2) {
+                                    if (vector && fastBridge && arg1.touserdata() instanceof org.figuramc.figura.math.vector.FiguraVector<?, ?> v) {
+                                        LuaValue fast = v.fastIndex(arg2);
+                                        if (fast != null)
+                                            return fast;
+                                    }
                                     LuaValue result = indexTable.get(arg2);
                                     if (result == LuaValue.NIL)
                                         result = wrappedIndexer.call(arg1, arg2);
@@ -60,22 +71,22 @@ public class LuaTypeManager {
                                 }
                             });
                         } else {
-                            metatable.set(name, getWrapper(method));
+                            metatable.set(key(name), getWrapper(method));
                         }
                     }
                 } else { // regular methods
-                    indexTable.set(name, getWrapper(method));
+                    indexTable.set(key(name), getWrapper(method));
                 }
             }
             currentClass = currentClass.getSuperclass();
         }
 
         if (metatable.rawget("__index") == LuaValue.NIL)
-            metatable.set("__index", indexTable);
+            metatable.set(INDEX, indexTable);
 
         // if we don't have a special toString, then have our toString give the type name from the annotation
         if (metatable.rawget("__tostring") == LuaValue.NIL) {
-            metatable.set("__tostring", new OneArgFunction() {
+            metatable.set(TOSTRING, new OneArgFunction() {
                 private final LuaString val = LuaString.valueOf(clazz.getName());
                 @Override
                 public LuaValue call(LuaValue arg) {
@@ -88,13 +99,34 @@ public class LuaTypeManager {
         if (indexTable.rawget("__index") == LuaValue.NIL) {
             LuaTable superclassMetatable = metatables.get(clazz.getSuperclass());
             if (superclassMetatable != null) {
-                LuaTable newMetatable = new LuaTable();
-                newMetatable.set("__index", superclassMetatable.get("__index"));
+                LuaTable newMetatable = new TypeMetatable();
+                newMetatable.set(INDEX, superclassMetatable.get(INDEX));
                 indexTable.setmetatable(newMetatable);
             }
         }
 
         metatables.put(clazz, metatable);
+    }
+
+    // LuaJ looks metamethods up with its own constant strings (LuaValue.INDEX, ADD, ...): keys made from the method
+    // names are equal but other objects, and every lookup then compared them byte by byte. Method names share the
+    // pool of compiled scripts' constants (ConstantStrings), so v:dot() in compiled Lua finds them by identity.
+    private static final Map<String, LuaString> KEYS = new java.util.concurrent.ConcurrentHashMap<>();
+    static {
+        for (LuaValue k : new LuaValue[]{INDEX, NEWINDEX, CALL, MODE, METATABLE, ADD, SUB, DIV, MUL, POW, MOD, UNM, LEN, EQ, LT, LE, TOSTRING, CONCAT})
+            KEYS.put(k.tojstring(), (LuaString) k);
+    }
+
+    private static LuaString key(String name) {
+        return KEYS.computeIfAbsent(name, n -> org.luaj.vm2.lib.ConstantStrings.intern(LuaString.valueOf(n)));
+    }
+
+    private static boolean hasShortMethodName(Class<?> clazz) {
+        for (Class<?> c = clazz; c != null && c.isAnnotationPresent(LuaWhitelist.class); c = c.getSuperclass())
+            for (Method m : c.getDeclaredMethods())
+                if (m.getName().length() == 1 && m.isAnnotationPresent(LuaWhitelist.class))
+                    return true;
+        return false;
     }
 
     public void dumpMetatables(LuaTable table) {
@@ -149,6 +181,26 @@ public class LuaTypeManager {
         return kinds;
     }
 
+    private static final Object REFLECTION = new Object();
+
+    private static final int R_ANY = 0, R_VOID = 1, R_DOUBLE = 2, R_BOOLEAN = 3, R_INT = 4, R_WRAP = 5;
+
+    private static int resultKind(Class<?> type) {
+        if (type == void.class)
+            return R_VOID;
+        if (type == double.class || type == Double.class)
+            return R_DOUBLE;
+        if (type == boolean.class || type == Boolean.class)
+            return R_BOOLEAN;
+        if (type == int.class || type == Integer.class)
+            return R_INT;
+        // a whitelisted class that javaToLua would only wrap (no Map, Collection, Component or array)
+        if (type.isAnnotationPresent(LuaWhitelist.class) && !Map.class.isAssignableFrom(type) && !Collection.class.isAssignableFrom(type)
+                && !Component.class.isAssignableFrom(type) && !LuaValue.class.isAssignableFrom(type))
+            return R_WRAP;
+        return R_ANY;
+    }
+
     public VarArgFunction getWrapper(Method method) {
         return new VarArgFunction() {
 
@@ -165,6 +217,19 @@ public class LuaTypeManager {
             // off the game thread (an avatar drawn on a worker), this call is carried over to the game thread
             private final boolean mainOnly = ThreadSafety.mainOnly(method);
             private final boolean tolerant = ThreadSafety.tolerant(method);
+            // how the result becomes a Lua value, from the declared return type instead of javaToLua's instanceof chain
+            private final int resultKind = resultKind(method.getReturnType());
+            // direct call made on first use (Invokers), REFLECTION when the method has none
+            private Object invoker;
+            // looked up on first use: the returned class may get its metatable after this one
+            private LuaTable resultMetatable;
+
+            {
+                // public methods of public classes: skips the caller access check on every call
+                try {
+                    method.setAccessible(true);
+                } catch (RuntimeException ignored) {}
+            }
 
             @Override
             public Varargs invoke(Varargs args) {
@@ -274,15 +339,48 @@ public class LuaTypeManager {
                         throw new LuaError(e);
                     }
                 } else {
-                    try {
-                        result = method.invoke(caller, actualArgs);
-                    } catch (IllegalAccessException | InvocationTargetException e) {
-                        throw e.getCause() instanceof LuaError l ? l : new LuaError(e.getCause());
+                    Object inv = invoker;
+                    if (inv == null)
+                        invoker = inv = java.util.Objects.requireNonNullElse(Invokers.of(method), REFLECTION);
+                    if (inv != REFLECTION && fastBridge) {
+                        try {
+                            result = Invokers.call(inv, isStatic, caller, actualArgs);
+                        } catch (LuaError e) {
+                            throw e;
+                        } catch (Throwable e) {
+                            throw new LuaError(e);
+                        }
+                    } else {
+                        try {
+                            result = method.invoke(caller, actualArgs);
+                        } catch (IllegalAccessException | InvocationTargetException e) {
+                            throw e.getCause() instanceof LuaError l ? l : new LuaError(e.getCause());
+                        }
                     }
                 }
 
                 // Convert the return value
-                return result instanceof Varargs v ? v : javaToLua(result);
+                return switch (fastBridge ? resultKind : R_ANY) {
+                    case R_VOID -> NIL;
+                    case R_DOUBLE -> result == null ? NIL : LuaValue.valueOf((Double) result);
+                    case R_BOOLEAN -> result == null ? NIL : LuaValue.valueOf((Boolean) result);
+                    case R_INT -> result == null ? NIL : LuaValue.valueOf((Integer) result);
+                    case R_WRAP -> {
+                        if (result == null)
+                            yield NIL;
+                        // the declared class itself (not a subclass with its own metatable) gets its metatable directly
+                        LuaTable mt = resultMetatable;
+                        if (mt == null)
+                            resultMetatable = mt = metatables.get(method.getReturnType());
+                        if (mt != null && result.getClass() == method.getReturnType()) {
+                            LuaUserdata u = new LuaUserdata(result);
+                            u.setmetatable(mt);
+                            yield u;
+                        }
+                        yield javaToLua(result);
+                    }
+                    default -> result instanceof Varargs v ? v : javaToLua(result);
+                };
             }
 
             @Override

@@ -32,8 +32,8 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Figura's own LuaJ fork and the websocket client for the backend: shipped inside the jar.
-	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik2"))
-	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik3") { exclude module: 'luaj-core' })
+	include(implementation("com.github.FiguraMC.luaj:luaj-core:${project.luaj}-figura-contik3"))
+	include(implementation("com.github.FiguraMC.luaj:luaj-jse:${project.luaj}-figura-contik4") { exclude module: 'luaj-core' })
 	// LuaJC (compiled scripts) generates its classes with BCEL
 	include(implementation("org.apache.bcel:bcel:6.6.1"))
 	include(implementation("com.neovisionaries:nv-websocket-client:${project.nv_websocket}"))

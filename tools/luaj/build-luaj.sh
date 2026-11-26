@@ -1,13 +1,14 @@
 #!/bin/sh
 # Builds the patched LuaJ jars into libs/maven:
-#   luaj-core: tools/luaj/DebugLib.java (no lock per instruction, instruction counting for compiled Lua)
+#   luaj-core: tools/luaj/DebugLib.java (no lock per instruction, instruction counting for compiled Lua,
+#              globals of the counting threads in a field, ConstantStrings pool)
 #   luaj-jse:  tools/luaj/Java{Loader,Builder,Gen}.java, ProtoInfo.java (LuaJC under a mod class loader,
-#              counting instructions, no quadratic pass over big functions)
+#              counting instructions, no quadratic pass over big functions, pooled string constants)
 # over Figura's LuaJ 3.0.8-figura from the gradle cache.
 set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
-corever=3.0.8-figura-contik2
-jsever=3.0.8-figura-contik3
+corever=3.0.8-figura-contik3
+jsever=3.0.8-figura-contik4
 cache=~/.gradle/caches/modules-2
 orig_core=$(find $cache -name "luaj-core-3.0.8-figura.jar" | head -1)
 orig_jse=$(find $cache -name "luaj-jse-3.0.8-figura.jar" | head -1)
@@ -40,7 +41,7 @@ POM
 # core
 mkdir -p "$work/core" "$work/coreout"
 (cd "$work/core" && "$bin/jar" xf "$(w "$orig_core")")
-"$bin/javac" --release 8 -nowarn -Xlint:-options -cp "$(w "$work/core")" -d "$(w "$work/coreout")" "$(w "$root/tools/luaj/DebugLib.java")"
+"$bin/javac" --release 8 -nowarn -Xlint:-options -cp "$(w "$work/core")" -d "$(w "$work/coreout")" "$(w "$root/tools/luaj/DebugLib.java")" "$(w "$root/tools/luaj/ConstantStrings.java")"
 cp -r "$work/coreout/org" "$work/core/"
 publish luaj-core $corever "$work/core"
 

@@ -791,6 +791,9 @@ public class JavaBuilder {
 			init.append(factory.createInvoke(STR_LUASTRING, "valueOf", TYPE_LUASTRING, ARG_TYPES_CHARARRAY,
 				Constants.INVOKESTATIC));
 		}
+		// ContikRP fork: one instance per constant across all compiled functions (see ConstantStrings)
+		init.append(factory.createInvoke("org.luaj.vm2.lib.ConstantStrings", "intern", TYPE_LUASTRING, new Type[] { TYPE_LUASTRING },
+			Constants.INVOKESTATIC));
 		init.append(factory.createPutStatic(classname, name, TYPE_LUAVALUE));
 		return name;
 	}
