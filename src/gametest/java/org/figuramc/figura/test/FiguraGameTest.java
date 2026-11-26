@@ -63,6 +63,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			}
 			double baseFps = fps(ctx, 3000);
 			log.info(String.format(Locale.ROOT, "fps without avatars: %.0f", baseFps));
+			if ("mine".equals(System.getProperty("figuratest.only"))) {
+				MineTest.run(ctx, log);
+				log.finish();
+				return;
+			}
 
 			// the player's own avatar, compiled from its folder
 			Path own = SOURCE.resolve("avatars").resolve(System.getProperty("figuratest.own", "Пупик в чёрном пальто"));

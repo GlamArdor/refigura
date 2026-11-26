@@ -5,7 +5,7 @@ plugins {
 }
 
 def profile = 'C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3'
-def figuraJar = fileTree('../build/libs') { include 'figura-unified-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
+def figuraJar = fileTree('../build/libs') { include 'refigura-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
 
 dependencies {
 	minecraft "com.mojang:minecraft:26.3"
@@ -31,7 +31,7 @@ loom {
 			// the profile's mods without its own copy of the fork, plus the jar just built
 			// -Pwithout=a,b: leave out the jars whose names contain any of these (finding a mod that interferes)
 			def without = project.hasProperty("without") ? project.property("without").toString().toLowerCase().split(",").findAll { !it.trim().isEmpty() } : []
-			def profileMods = file("${profile}/mods").listFiles().findAll { it.name.endsWith('.jar') && !it.name.startsWith('figura-unified') && !without.any { w -> it.name.toLowerCase().contains(w) } }
+			def profileMods = file("${profile}/mods").listFiles().findAll { it.name.endsWith('.jar') && !it.name.startsWith('figura-unified') && !it.name.startsWith('refigura') && !without.any { w -> it.name.toLowerCase().contains(w) } }
 			vmArg "-Dfabric.addMods=${(profileMods + [figuraJar]).join(File.pathSeparator)}"
 			vmArg "-Xmx6G"
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"

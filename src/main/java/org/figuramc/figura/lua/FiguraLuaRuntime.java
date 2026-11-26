@@ -69,7 +69,7 @@ public class FiguraLuaRuntime {
 
     public FiguraLuaRuntime(Avatar avatar, Map<String, String> scripts) {
         this.owner = avatar;
-        this.compiled = compileScripts && org.figuramc.figura.config.Configs.COMPILE_LUA.value && !avatar.isHost;
+        this.compiled = compileScripts && org.figuramc.figura.config.Configs.COMPILE_LUA.value && !avatar.isHost && !readsCallStack(scripts);
         this.scripts.putAll(scripts);
 
         // Each user gets their own set of globals as well.
@@ -498,6 +498,22 @@ public class FiguraLuaRuntime {
     }
 
     // -- compiled Lua (LuaJC) -- //
+
+    /**
+     * Compiled functions keep no frames in LuaJ's debug call stack, so anything that looks at it sees other
+     * frames than in the interpreter: error(msg, level) with a level above 1 names the wrong caller (the Molang
+     * helper for keyframes reads the animation name from it), debug.traceback and getinfo walk it. Avatars doing
+     * that are interpreted.
+     */
+    private static final java.util.regex.Pattern CALL_STACK_USE = java.util.regex.Pattern.compile(
+            "\\berror\\s*\\((?:[^()]|\\([^()]*\\))*,\\s*[2-9]\\s*\\)|\\bdebug\\s*\\.\\s*(?:traceback|getinfo|getlocal)\\b");
+
+    static boolean readsCallStack(Map<String, String> scripts) {
+        for (String source : scripts.values())
+            if (source != null && CALL_STACK_USE.matcher(source).find())
+                return true;
+        return false;
+    }
 
     /** Whether this runtime's script files are compiled to Java bytecode; see {@link #loadChunk}. */
     public final boolean compiled;

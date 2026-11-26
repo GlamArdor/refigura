@@ -87,3 +87,9 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   workers (all 6 busy): what is left is the avatars' own work, mostly their Lua (physBone ~half of a heavy job).
   Measured and dropped: more worker threads (6 physical cores: 8 or 10 gave nothing), a smaller pivot pass (the
   game thread would only wait longer).
+- 1.5.7: renamed to ReFigura (mod id stays figura, jar refigura-*), icon in the red and white of Reign, authors
+  and CREDITS (in the jar as REFIGURA_CREDITS), page draft in branding/description.md. Avatars whose scripts read
+  the Lua call stack (error(msg, level >= 2), debug.traceback/getinfo/getlocal) are interpreted: compiled functions
+  keep no debug frames, and the Molang helper of keyframes (q.anim_time from error('', 4)) got nil. Game test
+  -Pfiguratest.only=mine -Pfiguratest.mine=<avatars folder>: each avatar on another player with the fork's paths
+  and with the original ones; the player's 20 avatars and 100 unique recovered ones: no break left.

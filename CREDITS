@@ -1,3 +1,15 @@
+ReFigura;
+Glam_Ardor: https://codeberg.org/Glam_Ardor | ReFigura: port to Minecraft 26.3, renderer and Lua performance work, avatar server
+
+ReFigura is an unofficial fork of Figura by FiguraMC (https://github.com/FiguraMC/Figura), not affiliated with them.
+Everyone below made the original Figura.
+
+Built-in add-ons;
+AsamiKafune: ExtraBone (CC BY-NC-SA 4.0)
+PenguinEncounter: Figura v5 add-on (MIT)
+KnownSH: FiguraSVC (LGPL-2.1)
+
+Figura;
 Developers;
 Skyrina: https://github.com/skyrina | Backend Infrastructure(kitty)
 Lumelia: https://github.com/ameryllis | Backend Infrastructure and Website

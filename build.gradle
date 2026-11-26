@@ -2,7 +2,7 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = "${project.figura_version}+26.3-unified.${project.fork_version}"
+version = "${project.figura_version}+26.3-refigura.${project.fork_version}"
 group = project.maven_group
 
 base {
@@ -84,6 +84,7 @@ loom {
 
 jar {
 	from("LICENSE.md") { rename { "FIGURA_${it}" } }
+	from("CREDITS") { rename { "REFIGURA_${it}" } }
 }
 
 // src/gametest: a client game test that loads real avatars into a flat world (./gradlew runClientGameTest)
@@ -118,6 +119,11 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
 	if (findProperty("figuratest.own")) systemProperty "figuratest.own", findProperty("figuratest.own")
+	// -Pfiguratest.only=mine -Pfiguratest.mine=<avatars folder> [-Pfiguratest.mineshots=1]: every avatar there, fork paths against the original ones
+	if (findProperty("figuratest.mine")) systemProperty "figuratest.mine", findProperty("figuratest.mine")
+	if (findProperty("figuratest.mineshots")) systemProperty "figuratest.mineshots", "true"
+	if (findProperty("figuratest.mineseries")) systemProperty "figuratest.mineseries", "true"
+	if (findProperty("figuratest.mineplain")) systemProperty "figuratest.mineplain", findProperty("figuratest.mineplain")
 	// -Pfiguratest.threads=N: worker threads in every crowd mode (default: the auto count of this machine)
 	if (findProperty("figuratest.heavyms")) systemProperty "figuratest.heavyms", findProperty("figuratest.heavyms")
 	if (findProperty("figuratest.loaders")) systemProperty "figuratest.loaders", findProperty("figuratest.loaders")

@@ -2,13 +2,14 @@
   "schemaVersion": 1,
   "id": "figura",
   "version": "${version}",
-  "name": "Figura (ContikRP fork)",
-  "description": "Figura for Minecraft 26.3: avatars of the official 0.1.6 with the ExtraBone, Figura v5 and FiguraSVC add-ons built in, a submit-based renderer and fixes for lag and crashes.",
+  "name": "ReFigura",
+  "description": "An unofficial fork of Figura, updated to Minecraft 26.3: avatars of Figura 0.1.6 with ExtraBone, Figura v5 and FiguraSVC built in, scripts and avatars of other players run on worker threads, crowds of avatars several times faster. Not affiliated with FiguraMC.",
   "authors": [
-    "skyrina",
-    "lumelia",
-    "UnlikePaladin",
-    "omoflop"
+    "Glam_Ardor (ReFigura)",
+    "skyrina (Figura)",
+    "lumelia (Figura)",
+    "UnlikePaladin (Figura)",
+    "omoflop (Figura)"
   ],
   "contributors": [
     "TooManyLimits",
@@ -18,7 +19,6 @@
     "superpowers04",
     "auriafoxgirl",
     "applejuiceyy",
-    "Glam_Ardor (26.3 fork)",
     "AsamiKafune (ExtraBone)",
     "PenguinEncounter (v5 add-on)",
     "KnownSH (FiguraSVC)"
@@ -60,11 +60,10 @@
     "assets_version": "${assets_version}",
     "modmenu": {
       "links": {
-        "Discord": "https://discord.figuramc.org/",
-        "Ko-fi": "https://ko-fi.com/skyrina",
-        "Open Collective": "https://opencollective.com/figura",
-        "Modrinth": "https://modrinth.com/mod/figura/",
-        "GitHub": "https://github.com/FiguraMC/Figura"
+        "Original Figura": "https://github.com/FiguraMC/Figura",
+        "Figura Discord": "https://discord.figuramc.org/",
+        "Support Figura (Ko-fi)": "https://ko-fi.com/skyrina",
+        "Support Figura (Open Collective)": "https://opencollective.com/figura"
       }
     }
   },

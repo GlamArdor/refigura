@@ -1,4 +1,5 @@
 {
+    "figura": "ReFigura",
     "figura.config.performance": "Производительность",
     "figura.config.performance.tooltip": "Контроль толпы: чьи аватары показывать, когда вокруг много игроков",
     "figura.config.crowd_control": "Контроль толпы",
