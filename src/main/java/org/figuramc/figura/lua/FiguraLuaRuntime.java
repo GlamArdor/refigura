@@ -543,6 +543,7 @@ public class FiguraLuaRuntime {
     private static final Map<String, org.luaj.vm2.luajc.JavaGen> GENERATED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Script files compiled ahead (see precompile), by name; only these run compiled. */
+    private static final java.util.Set<String> COMPILE_FAILURES = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, LuaFunction> precompiled = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
@@ -589,6 +590,9 @@ public class FiguraLuaRuntime {
                 // a syntax error: loading it later reports it the usual way
             } catch (Throwable t) {
                 FiguraMod.LOGGER.warn("Could not compile script {} of {}, interpreting it: {}", name, owner.entityName, t.toString());
+                // the whole trace once per kind of failure: a missing class says which loader could not see it
+                if (COMPILE_FAILURES.add(t.getClass().getName()))
+                    FiguraMod.LOGGER.warn("First compile failure of this kind", t);
             }
         }
         FiguraMod.LOGGER.debug("Compiled {} of {} scripts of {} in {} ms", precompiled.size(), scripts.size(), owner.entityName, (System.nanoTime() - start) / 1_000_000);

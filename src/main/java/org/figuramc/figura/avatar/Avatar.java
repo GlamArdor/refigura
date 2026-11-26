@@ -216,8 +216,41 @@ public class Avatar {
         Thread thread = new Thread(r, "Figura avatar loader");
         thread.setDaemon(true);
         thread.setPriority(Thread.NORM_PRIORITY - 1);
+        loaderThread = thread;
         return thread;
     });
+    private static volatile Thread loaderThread;
+    /** Builds queued or running, with the time they were queued; the watchdog reports the ones stuck. */
+    private static final java.util.Map<Avatar, Long> PENDING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static {
+        // an avatar that never finished building left no trace before (players saw the default skin and nothing
+        // in the log): after 10 s the loader thread's stack goes to the log, once per avatar
+        Thread watchdog = new Thread(() -> {
+            java.util.Set<Avatar> reported = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+            while (true) {
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                long now = System.nanoTime();
+                PENDING.forEach((avatar, queuedAt) -> {
+                    if (now - queuedAt < 10_000_000_000L || !reported.add(avatar))
+                        return;
+                    Thread t = loaderThread;
+                    StringBuilder stack = new StringBuilder();
+                    if (t != null)
+                        for (StackTraceElement e : t.getStackTrace())
+                            stack.append(System.lineSeparator()).append("\tat ").append(e);
+                    FiguraMod.LOGGER.warn("Avatar of {} not built after {} ms; loader thread {} {}:{}", avatar.entityName,
+                            (now - queuedAt) / 1_000_000, t == null ? "none" : t.getName(), t == null ? "" : t.getState(), stack);
+                });
+            }
+        }, "Figura avatar loader watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+    }
 
     public void load(CompoundTag nbt) {
         this.nbt = nbt;
@@ -226,10 +259,16 @@ public class Avatar {
             return;
         }
         loaded = false;
+        long queued = System.nanoTime();
+        PENDING.put(this, queued);
 
         LOADER.execute(() -> {
-            if (cleaned)
+          try {
+            if (cleaned) {
+                FiguraMod.LOGGER.info("Avatar of {} not built: thrown away while queued", entityName);
                 return;
+            }
+            long start = System.nanoTime(), animations = start, model = start, sounds = start, script = start;
             try {
                 // metadata
                 CompoundTag metadata = nbt.getCompoundOrEmpty("metadata");
@@ -261,13 +300,19 @@ public class Avatar {
 
                 // animations and models
                 loadAnimations();
+                animations = System.nanoTime();
                 renderer = new ImmediateFiguraRenderer(this);
+                model = System.nanoTime();
 
                 // sounds and script
                 loadCustomSounds();
+                sounds = System.nanoTime();
                 createLuaRuntime();
-            } catch (Exception e) {
-                FiguraMod.LOGGER.error("", e);
+                script = System.nanoTime();
+            } catch (Throwable e) {
+                // also Errors (a mod with another version of a library: NoSuchMethodError...): uncaught they killed
+                // the loader thread without a word and the avatar stayed unbuilt forever
+                FiguraMod.LOGGER.error("Avatar {} of {} could not be built", name, entityName, e);
                 clean();
                 this.nbt = null;
                 this.renderer = null;
@@ -275,8 +320,17 @@ public class Avatar {
             }
 
             loaded = true;
+            long end = System.nanoTime();
+            // a slow build is worth a line: which part it was (queued = waiting for builds before it)
+            if (end - queued > 3_000_000_000L)
+                FiguraMod.LOGGER.info("Avatar {} of {} took {} ms: queued {}, metadata and animations {}, model {}, sounds {}, script {}",
+                        name, entityName, (end - queued) / 1_000_000, (start - queued) / 1_000_000,
+                        (animations - start) / 1_000_000, (model - animations) / 1_000_000, (sounds - model) / 1_000_000, (script - sounds) / 1_000_000);
             if (cleaned) // thrown away while building: release what the build made, on the game thread
                 net.minecraft.client.Minecraft.getInstance().execute(this::clean);
+          } finally {
+            PENDING.remove(this);
+          }
         });
     }
 
@@ -1218,6 +1272,8 @@ public class Avatar {
     public void clean() {
         if (!awaitJob())
             return;
+        if (!loaded && !cleaned)
+            FiguraMod.LOGGER.info("Avatar of {} thrown away before it was built", entityName, new Throwable("cleaned here"));
         cleaned = true;
         if (renderer != null)
             renderer.invalidate();
