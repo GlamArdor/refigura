@@ -67,8 +67,12 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
 - 1.5.1: avatars with ITEM_RENDER start their job after the layers (the item layer waited for the whole job).
 - 1.5.2: adaptive crowd control by time budget (cost x distance, thin then hide, 8 blocks and the looked-at one
   safe, 3 s hold). Test crowd, target 25% above: 178 -> 224 fps with 13 thinned and 2 hidden.
-- Measured 1.4.6 -> 1.5.2 on the same 24 avatars (tools/bench.sh, steady, 2 passes): OpenGL 144 -> 186 fps
-  (1.5.1/1.5.2), Vulkan 263 -> 317, heavy crowd (physBone) OpenGL 98 -> 125; entity pass 1.92 -> 1.16 ms.
+- 1.5.3: fix for 1.4.8 - 1.5.2: the deferred vertex writes kept the customization stack entry, which the next part
+  reused (parts of avatars drawn in the wrong place, in the sky; the player saw it in the test window); copies of
+  the matrices, alpha and colour now, and the crowd test compares the picture with and without reused entries.
+- Measured 1.4.6 -> 1.5.3 on the same crowds (tools/bench.sh, steady): 24 avatars OpenGL 144 -> 194 fps (+34%),
+  Vulkan 263 -> 296 (+13%); heavy crowd (physBone) OpenGL 98 -> 132 (+35%), Vulkan 160 -> 216 (+35%); entity pass
+  1.92 -> 1.23 ms (heavy 2.70 -> 0.84). 1.4.8 - 1.5.2 drew some avatars wrong, their numbers are only indicative.
   Not done, measured as not worth it: the cape layer still waits ~0.2 ms per frame for its avatar's job (cape
   parts would have to be drawn inside the job); the pivots-only pass on the game thread (~0.5 ms for ~300 pivot
   path parts in the crowd) cannot leave the game thread while the layers read the pivots right after it.
