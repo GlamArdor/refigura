@@ -14,6 +14,13 @@ mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction co
   that need world light), instead of a matrix copy and multiply per part per frame.
 - Test data: the 24-avatar cache in ContikRP 1.21.8 was cleared by Figura 1.21.8 (26.11, 05:27). Keep a copy of
   the test avatars inside the repo (or build/), so the crowd test no longer depends on that cache.
+- Adaptive crowd control (CrowdControl.update, off by default): today it moves a count of shown avatars (one up
+  or down per second around the target fps) and always drops the farthest. Make it spend a time budget instead,
+  using the per-avatar cost it already measures (costs(), ms/frame): the nearest ones (within ~8 blocks) and the
+  one looked at are never touched; the rest are ranked by cost x distance, so a heavy avatar far away goes first
+  and a cheap one nearby stays. Before hiding, a cheaper step for heavy avatars: scripts' RENDER/part functions
+  every other frame (animation and physics on the last result) or no part functions at all. Hysteresis (a few
+  seconds before an avatar comes back) so nobody flickers between skin and avatar.
 - Worker count: now logical cores / 2, at least 2, at most 6 (AvatarJobs.threads), fixed at start. Add a setting in
   Performance (Auto / 1..N, applied live through setThreads) and make Auto account for the game's own load: the
   chunk builder threads (Sodium) and Voxy compete for the same cores. Check on a hybrid CPU (P/E cores) that the
