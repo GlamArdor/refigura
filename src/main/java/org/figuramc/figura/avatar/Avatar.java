@@ -209,17 +209,37 @@ public class Avatar {
     }
 
     /**
-     * Avatars are built one at a time on this thread. Figura used to chain the builds and then wait for the
-     * whole chain on the calling thread, which froze the game whenever several players appeared at once.
+     * Avatars are built on these threads, several at once (1.5.7: a crowd joining was built one avatar after
+     * another). Figura used to chain the builds and then wait for the whole chain on the calling thread, which
+     * froze the game whenever several players appeared at once.
      */
-    private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "Figura avatar loader");
+    private static final java.util.List<Thread> LOADER_THREADS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public static int loaderCount = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 3));
+    private static final java.util.concurrent.atomic.AtomicInteger LOADER_COUNT = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.ThreadPoolExecutor LOADER = new java.util.concurrent.ThreadPoolExecutor(loaderCount, loaderCount,
+            30, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+        Thread thread = new Thread(r, "Figura avatar loader " + LOADER_COUNT.incrementAndGet());
         thread.setDaemon(true);
         thread.setPriority(Thread.NORM_PRIORITY - 1);
-        loaderThread = thread;
+        LOADER_THREADS.add(thread);
         return thread;
     });
-    private static volatile Thread loaderThread;
+
+    public static int loaderThreads() {
+        return LOADER.getMaximumPoolSize();
+    }
+
+    /** For the game test: how many avatars are built at once. */
+    public static void setLoaderThreads(int count) {
+        count = Math.max(1, count);
+        if (count > LOADER.getMaximumPoolSize()) {
+            LOADER.setMaximumPoolSize(count);
+            LOADER.setCorePoolSize(count);
+        } else {
+            LOADER.setCorePoolSize(count);
+            LOADER.setMaximumPoolSize(count);
+        }
+    }
     /** Builds queued or running, with the time they were queued; the watchdog reports the ones stuck. */
     private static final java.util.Map<Avatar, Long> PENDING = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -238,13 +258,14 @@ public class Avatar {
                 PENDING.forEach((avatar, queuedAt) -> {
                     if (now - queuedAt < 10_000_000_000L || !reported.add(avatar))
                         return;
-                    Thread t = loaderThread;
                     StringBuilder stack = new StringBuilder();
-                    if (t != null)
+                    for (Thread t : LOADER_THREADS) {
+                        stack.append(System.lineSeparator()).append(t.getName()).append(' ').append(t.getState());
                         for (StackTraceElement e : t.getStackTrace())
                             stack.append(System.lineSeparator()).append("\tat ").append(e);
-                    FiguraMod.LOGGER.warn("Avatar of {} not built after {} ms; loader thread {} {}:{}", avatar.entityName,
-                            (now - queuedAt) / 1_000_000, t == null ? "none" : t.getName(), t == null ? "" : t.getState(), stack);
+                    }
+                    FiguraMod.LOGGER.warn("Avatar of {} not built after {} ms; loader threads:{}", avatar.entityName,
+                            (now - queuedAt) / 1_000_000, stack);
                 });
             }
         }, "Figura avatar loader watchdog");

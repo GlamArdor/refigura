@@ -663,7 +663,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         Identifier id = textureSet.getOverrideTexture(avatar.owner, texture);
 
         // color
-        ret.color = (primary ? customization.color : customization.color2).copy(); // read later, see pushToBuffer
+        ret.color = primary ? customization.color : customization.color2; // copied into the batch (pushToBuffer)
 
         // primary
         ret.primary = primary;
@@ -712,28 +712,61 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     private final FiguraVec3 normal = FiguraVec3.of();
     private final FiguraVec3 uv = FiguraVec3.of(0, 0, 1);
     private void pushToBuffer(int faceCount, VertexData vertexData, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
-        int vertCount = faceCount * 4;
+        if (!pooledVertexBatches) {
+            pushToBufferLambda(faceCount, vertexData, customization, textureSet, vertices);
+            return;
+        }
+        // the vertices are written later, grouped by render type: a batch keeps what they need (the matrices are
+        // copied, the customization is a stack entry that the next part reuses); batches are reused every frame
+        VertexBuffer.Batch batch = VERTEX_BUFFER.batch(vertexData.renderType, vertexData.primary);
+        batch.vertices = vertices;
+        batch.count = faceCount * 4;
+        FiguraMat4 m = customization.positionMatrix;
+        double[] p = batch.position;
+        p[0] = m.v11; p[1] = m.v12; p[2] = m.v13; p[3] = m.v14;
+        p[4] = m.v21; p[5] = m.v22; p[6] = m.v23; p[7] = m.v24;
+        p[8] = m.v31; p[9] = m.v32; p[10] = m.v33; p[11] = m.v34;
+        p[12] = m.v41; p[13] = m.v42; p[14] = m.v43; p[15] = m.v44;
+        FiguraMat3 n = customization.normalMatrix;
+        double[] q = batch.normal;
+        q[0] = n.v11; q[1] = n.v12; q[2] = n.v13; q[3] = n.v21; q[4] = n.v22; q[5] = n.v23; q[6] = n.v31; q[7] = n.v32; q[8] = n.v33;
+        FiguraMat3 t = customization.uvMatrix;
+        double[] u = batch.uv;
+        u[0] = t.v11; u[1] = t.v12; u[2] = t.v13; u[3] = t.v21; u[4] = t.v22; u[5] = t.v23; u[6] = t.v31; u[7] = t.v32; u[8] = t.v33;
+        batch.width = textureSet.getWidth();
+        batch.height = textureSet.getHeight();
+        batch.overlay = customization.overlay;
+        batch.light = vertexData.fullBright ? LightCoordsUtil.FULL_BRIGHT : customization.light;
+        batch.r = (float) vertexData.color.x;
+        batch.g = (float) vertexData.color.y;
+        batch.b = (float) vertexData.color.z;
+        batch.a = customization.alpha;
+        batch.vertexOffset = vertexData.vertexOffset;
+    }
 
+    /** Switch for the crowd A/B (1.5.6): pooled vertex batches instead of a lambda with matrix copies per part. */
+    public static boolean pooledVertexBatches = true;
+
+    private void pushToBufferLambda(int faceCount, VertexData vertexData, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
+        int vertCount = faceCount * 4;
         FiguraVec3 uvFixer = FiguraVec3.of();
         uvFixer.set(textureSet.getWidth(), textureSet.getHeight(), 1); // Dividing by this makes uv 0 to 1
-
         int overlay = customization.overlay;
         int light = vertexData.fullBright ? LightCoordsUtil.FULL_BRIGHT : customization.light;
-        // the vertices are written later, grouped by render type (VERTEX_BUFFER): copies of what they need, the
-        // customization itself is a stack entry that the next part reuses (1.4.8 broke avatars without this)
         FiguraMat4 positionMatrix = customization.positionMatrix.copy();
         FiguraMat3 normalMatrix = customization.normalMatrix.copy();
         FiguraMat3 uvMatrix = customization.uvMatrix.copy();
         Float alpha = customization.alpha;
-
+        FiguraVec3 color = vertexData.color.copy();
+        float vertexOffset = vertexData.vertexOffset;
         VERTEX_BUFFER.getBufferFor(vertexData.renderType, vertexData.primary, vertexConsumer -> {
             for (int i = 0; i < vertCount; i++) {
                 Vertex vertex = vertices.get(i);
 
                 pos.set(vertex.x, vertex.y, vertex.z, 1);
                 pos.transform(positionMatrix);
-                if (vertexData.vertexOffset != 0) // the offset is 0 for nearly every face; skip the allocating normalize
-                    pos.add(pos.normalized().scale(vertexData.vertexOffset));
+                if (vertexOffset != 0) // the offset is 0 for nearly every face; skip the allocating normalize
+                    pos.add(pos.normalized().scale(vertexOffset));
                 normal.set(vertex.nx, vertex.ny, vertex.nz);
                 normal.transform(normalMatrix);
                 uv.set(vertex.u, vertex.v, 1);
@@ -742,7 +775,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
                 vertexConsumer
                         .addVertex((float) pos.x, (float) pos.y, (float) pos.z)
-                        .setColor((float) vertexData.color.x, (float) vertexData.color.y, (float) vertexData.color.z, alpha)
+                        .setColor((float) color.x, (float) color.y, (float) color.z, alpha)
                         .setUv((float) uv.x, (float) uv.y)
                         .setOverlay(overlay)
                         .setLight(light)
@@ -770,6 +803,37 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             list.add(consumer);
         }
 
+        /** What one part's faces of one texture need to be written; reused from frame to frame. */
+        static final class Batch {
+            List<Vertex> vertices;
+            int count;
+            final double[] position = new double[16], normal = new double[9], uv = new double[9];
+            double width, height;
+            int overlay, light;
+            float r, g, b;
+            Float a;
+            float vertexOffset;
+        }
+
+        private final ArrayList<Batch> pool = new ArrayList<>();
+        private int used;
+        // per render type, the batches in the order they came, primary textures and secondary ones apart
+        private final LinkedHashMap<RenderType, ArrayList<Batch>> primaryBatches = new LinkedHashMap<>();
+        private final LinkedHashMap<RenderType, ArrayList<Batch>> secondaryBatches = new LinkedHashMap<>();
+
+        Batch batch(RenderType renderType, boolean primary) {
+            Batch batch;
+            if (used < pool.size()) {
+                batch = pool.get(used);
+            } else {
+                batch = new Batch();
+                pool.add(batch);
+            }
+            used++;
+            (primary ? primaryBatches : secondaryBatches).computeIfAbsent(renderType, t -> new ArrayList<>()).add(batch);
+            return batch;
+        }
+
         public void consume(boolean primary, FiguraBufferSource bufferSource) {
             HashMap<RenderType, List<Consumer<VertexConsumer>>> map = primary ? primaryBuffers : secondaryBuffers;
             for (Map.Entry<RenderType, List<Consumer<VertexConsumer>>> entry : map.entrySet()) {
@@ -780,6 +844,64 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                     consumer.accept(vertexConsumer);
             }
             map.clear();
+
+            LinkedHashMap<RenderType, ArrayList<Batch>> batches = primary ? primaryBatches : secondaryBatches;
+            for (Map.Entry<RenderType, ArrayList<Batch>> entry : batches.entrySet()) {
+                ArrayList<Batch> list = entry.getValue();
+                if (list.isEmpty())
+                    continue;
+                VertexConsumer consumer = bufferSource.getBuffer(entry.getKey());
+                for (int i = 0, n = list.size(); i < n; i++)
+                    write(list.get(i), consumer);
+                list.clear(); // the lists stay for the next frame
+            }
+            if (!primary) {
+                for (int i = 0; i < used; i++)
+                    pool.get(i).vertices = null;
+                used = 0;
+                if (primaryBatches.size() > 64)
+                    primaryBatches.clear();
+                if (secondaryBatches.size() > 64)
+                    secondaryBatches.clear();
+            }
+        }
+
+        // the same arithmetic as FiguraVec4/FiguraVec3.transform in the lambda path, in doubles
+        private static void write(Batch batch, VertexConsumer consumer) {
+            double[] p = batch.position, n = batch.normal, t = batch.uv;
+            float r = batch.r, g = batch.g, b = batch.b;
+            Float a = batch.a;
+            int overlay = batch.overlay, light = batch.light;
+            List<Vertex> vertices = batch.vertices;
+            float offset = batch.vertexOffset;
+            double width = batch.width, height = batch.height;
+            for (int i = 0; i < batch.count; i++) {
+                Vertex v = vertices.get(i);
+                double x = v.x, y = v.y, z = v.z;
+                double px = p[0] * x + p[1] * y + p[2] * z + p[3];
+                double py = p[4] * x + p[5] * y + p[6] * z + p[7];
+                double pz = p[8] * x + p[9] * y + p[10] * z + p[11];
+                if (offset != 0) {
+                    double pw = p[12] * x + p[13] * y + p[14] * z + p[15];
+                    double length = Math.sqrt(px * px + py * py + pz * pz + pw * pw);
+                    if (length != 0) {
+                        double s = offset / length;
+                        px += px * s;
+                        py += py * s;
+                        pz += pz * s;
+                    }
+                }
+                double nx = v.nx, ny = v.ny, nz = v.nz;
+                double u0 = v.u / width, v0 = v.v / height;
+                consumer
+                        .addVertex((float) px, (float) py, (float) pz)
+                        .setColor(r, g, b, a)
+                        .setUv((float) (t[0] * u0 + t[1] * v0 + t[2]), (float) (t[3] * u0 + t[4] * v0 + t[5]))
+                        .setOverlay(overlay)
+                        .setLight(light)
+                        .setNormal((float) (n[0] * nx + n[1] * ny + n[2] * nz), (float) (n[3] * nx + n[4] * ny + n[5] * nz), (float) (n[6] * nx + n[7] * ny + n[8] * nz))
+                        .setLineWidth(1.0F);
+            }
         }
     }
 }

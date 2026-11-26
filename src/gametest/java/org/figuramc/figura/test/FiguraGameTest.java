@@ -189,10 +189,14 @@ public final class FiguraGameTest implements FabricClientGameTest {
 					}
 				});
 			}
+			if (Integer.getInteger("figuratest.loaders") != null)
+				Avatar.setLoaderThreads(Integer.getInteger("figuratest.loaders"));
+			long buildStart = System.nanoTime();
 			ctx.waitFor(mc -> ids.stream().allMatch(id -> {
 				Avatar a = AvatarManager.getLoadedAvatar(id);
 				return a != null && a.loaded;
 			}), 2400);
+			log.info(String.format(Locale.ROOT, "crowd built in %d ms (%d avatar loader threads)", (System.nanoTime() - buildStart) / 1_000_000, Avatar.loaderThreads()));
 			ctx.waitTicks(60); // init + a few ticks of every script
 
 			int ok = 0;
@@ -254,6 +258,27 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			}
 			sp.getServer().runCommand("tp @a 0.5 -60 0.5 0 0");
 			ctx.waitTicks(20);
+			// 1.5.6 vertex batches against the lambda path: two pictures of the old path give the noise of the
+			// animations, the new path must not differ from the old one by more than that
+			{
+				int[] diffs = new int[2];
+				java.nio.file.Path[] shots = new java.nio.file.Path[3];
+				String[] names = {"lambda-a", "lambda-b", "batches"};
+				for (int i = 0; i < 3; i++) {
+					boolean pooledBatches = i == 2;
+					ctx.runOnClient(mc -> org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = pooledBatches);
+					ctx.waitTicks(3);
+					shots[i] = ctx.takeScreenshot("figura-vertices-" + names[i]);
+				}
+				ctx.runOnClient(mc -> org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = true);
+				try {
+					diffs[0] = differingPixels(shots[0], shots[1]);
+					diffs[1] = differingPixels(shots[1], shots[2]);
+					log.check("vertex batches draw like the lambda path (" + diffs[1] + " pixels differ, two lambda frames " + diffs[0] + ")", diffs[1] <= diffs[0] * 2 + 500);
+				} catch (Exception e) {
+					log.fail("vertex comparison: " + e);
+				}
+			}
 			java.nio.file.Path pooled = ctx.takeScreenshot("figura-crowd");
 			// the same crowd without reusing customization stack entries (as before 1.4.8): a reused entry read
 			// late (1.4.8 - 1.5.2: deferred vertex writes) put parts in the sky, so the sky has to match
@@ -342,7 +367,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job", "+ 1.5.6 vertex batches"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
 				if (System.getProperty("figuratest.heavyms") != null)
 					org.figuramc.figura.avatar.AvatarJobs.heavyMillis = Double.parseDouble(System.getProperty("figuratest.heavyms"));
@@ -351,7 +376,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				// -Pfiguratest.modes=3,4,6 measures only those (quicker: modes from 3 on need no avatar reloads)
 				java.util.List<Integer> chosen = new java.util.ArrayList<>();
-				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,5,6").split(","))
+				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,14,5,6").split(","))
 					chosen.add(Integer.parseInt(m.trim()));
 				for (int round = 0; round < rounds; round++) {
 					// in the order given, reversed every other round: a mode measured right after a light one (no
@@ -378,6 +403,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							org.figuramc.figura.model.PartCustomization.PartCustomizationStack.LIGHT_PUSH = m == 5 || m >= 11;
 							org.figuramc.figura.lua.LuaTypeManager.internJavaStrings = m == 5 || m >= 12;
 							org.figuramc.figura.avatar.Avatar.capeOnWorker = m == 5 || m >= 13;
+							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = m == 5 || m >= 14;
 							// the same 24 players with their vanilla skins: what the game costs without Figura
 							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : Integer.getInteger("figuratest.threads", org.figuramc.figura.avatar.AvatarJobs.threads()));
 							AvatarManager.panic = m == 6;
@@ -435,6 +461,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 					org.figuramc.figura.model.PartCustomization.PartCustomizationStack.LIGHT_PUSH = true;
 					org.figuramc.figura.lua.LuaTypeManager.internJavaStrings = true;
 					org.figuramc.figura.avatar.Avatar.capeOnWorker = true;
+					org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = true;
 				});
 				// compiled scripts are new classes that the JVM compiles only after enough calls: once more after a minute
 				// (-Pfiguratest.warmup=0 skips it)
@@ -576,6 +603,20 @@ public final class FiguraGameTest implements FabricClientGameTest {
 	}
 
 	/** Average frame rate over a stretch of wall-clock time, from the frame counter in GameRenderer.render. */
+	private static int differingPixels(java.nio.file.Path a, java.nio.file.Path b) throws java.io.IOException {
+		java.awt.image.BufferedImage x = javax.imageio.ImageIO.read(a.toFile()), y = javax.imageio.ImageIO.read(b.toFile());
+		int differ = 0;
+		for (int j = 0; j < x.getHeight(); j++)
+			for (int i = 0; i < x.getWidth(); i++) {
+				int p1 = x.getRGB(i, j), p2 = y.getRGB(i, j), d = 0;
+				for (int sh = 0; sh <= 16; sh += 8)
+					d += Math.abs(((p1 >> sh) & 255) - ((p2 >> sh) & 255));
+				if (d > 40)
+					differ++;
+			}
+		return differ;
+	}
+
 	private static double fps(ClientGameTestContext ctx, long millis) {
 		long until = System.currentTimeMillis() + millis;
 		long startFrames = org.figuramc.figura.FiguraMod.frames;

@@ -120,6 +120,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.own")) systemProperty "figuratest.own", findProperty("figuratest.own")
 	// -Pfiguratest.threads=N: worker threads in every crowd mode (default: the auto count of this machine)
 	if (findProperty("figuratest.heavyms")) systemProperty "figuratest.heavyms", findProperty("figuratest.heavyms")
+	if (findProperty("figuratest.loaders")) systemProperty "figuratest.loaders", findProperty("figuratest.loaders")
 	if (findProperty("figuratest.noheavy")) systemProperty "figuratest.noheavy", "true"
 	if (findProperty("figuratest.threads")) systemProperty "figuratest.threads", findProperty("figuratest.threads")
 	jvmArgs "-Xmx6G"
