@@ -211,6 +211,12 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			}
 			log.check(ok + " of " + ids.size() + " cached avatars load and run", ok == ids.size());
 
+			if ("adaptive".equals(System.getProperty("figuratest.only"))) {
+				AdaptiveCrowdTest.run(ctx, log, ids);
+				log.finish();
+				return;
+			}
+
 			if ("culling".equals(System.getProperty("figuratest.only"))) {
 				// the crowd behind a wall: with Entity Culling (in the run's mods folder) nothing of it should be drawn
 				boolean culling = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("entityculling");

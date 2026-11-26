@@ -27,22 +27,38 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Decides once per tick whose avatars are shown in a crowd (from the Figura Performance add-on).
  * <p>
- * The decision is blunt on purpose: an avatar is either shown exactly as it is, or not at all. Thinning
- * scripts or animations of a visible avatar was tried and made bodies jerky while saving little; most of an
- * avatar's cost is the work around it (vanilla model edits, layers, nameplate), which only hiding avoids.
- * Hidden avatars look like panic mode to the rest of Figura (see AvatarManager.getAvatar).
+ * Fixed rules first: avatars farther than the distance, past the maximum count (nearest first) or behind the
+ * camera are hidden (shown as their vanilla skin; to the rest of Figura they look like panic mode, see
+ * AvatarManager.getAvatar). With the adaptive setting on, the avatars left are kept under a time budget that
+ * follows the target frame rate: they are ranked by their measured cost times their distance, so a heavy avatar
+ * far away goes first and a cheap one nearby stays, and the ones within {@link #NEAR} blocks and the one looked at
+ * are never touched. The first step is "thin": its scripts' RENDER, POST_RENDER and part functions run every
+ * other frame (the model keeps the last result in between); only then it is hidden. An avatar comes back one
+ * step at a time and only after {@link #HOLD_NANOS} in its state, so nobody flickers between skin and avatar.
  */
 public final class CrowdControl {
     private static final Set<UUID> HIDDEN = ConcurrentHashMap.newKeySet();
-    private static int budget = Integer.MAX_VALUE;
+    private static final Set<UUID> THIN = ConcurrentHashMap.newKeySet();
+    /** Never thinned or hidden by the budget: this close, or looked at. */
+    static final double NEAR = 8;
+    /** How long an avatar stays thinned or hidden at least before it may come back a step. */
+    static final long HOLD_NANOS = 3_000_000_000L;
+    /** Script time a thinned avatar is expected to save, as a share of its cost. */
+    private static final double THIN_SAVES = 0.4;
+
+    private static double budgetMillis = Double.POSITIVE_INFINITY;
     private static long secondStart = System.nanoTime();
     private static long framesAtSecondStart;
     private static int fps = 60;
-    private static int shown, hidden;
-    // drawing time per avatar over the last second, for the F3 screen
+    private static int shown, hidden, thinned;
+    // drawing time per avatar over the last second, for the F3 screen and the budget
     private static final Map<UUID, Long> costAtSecondStart = new HashMap<>();
     private static volatile List<Cost> costs = List.of();
     private static volatile double totalCost;
+    /** Last cost of each avatar while it was drawn in full (thinned and hidden ones are not measured). */
+    private static final Map<UUID, Double> fullCost = new HashMap<>();
+    /** When each avatar entered its current budget state (full, thin, hidden). */
+    private static final Map<UUID, Long> stateSince = new HashMap<>();
 
     public record Cost(UUID owner, double millisPerFrame) {
     }
@@ -54,6 +70,17 @@ public final class CrowdControl {
         return avatar != null && !HIDDEN.isEmpty() && HIDDEN.contains(avatar.owner);
     }
 
+    /** Whether this avatar's scripts skip this frame (thinned by the budget: every other frame). */
+    public static boolean isThinFrame(Avatar avatar) {
+        if (avatar == null || THIN.isEmpty() || avatar.isHost || avatar.owner == null || !THIN.contains(avatar.owner))
+            return false;
+        return ((org.figuramc.figura.FiguraMod.frames + avatar.owner.hashCode()) & 1) == 1;
+    }
+
+    public static boolean isThin(Avatar avatar) {
+        return avatar != null && avatar.owner != null && THIN.contains(avatar.owner);
+    }
+
     public static int shownCount() {
         return shown;
     }
@@ -62,7 +89,11 @@ public final class CrowdControl {
         return hidden;
     }
 
-    /** Adaptive mode: one more avatar while there is headroom over the target frame rate, one fewer under it. */
+    public static int thinCount() {
+        return thinned;
+    }
+
+    /** Adaptive mode: the avatars' time budget shrinks under the target frame rate and grows with headroom. */
     public static void onFrame(long frames) {
         long now = System.nanoTime();
         if (now - secondStart < 1_000_000_000L)
@@ -71,24 +102,36 @@ public final class CrowdControl {
         measureCosts(frames - framesAtSecondStart);
         secondStart = now;
         framesAtSecondStart = frames;
-        int ceiling = Configs.CROWD_MAX_AVATARS.value;
         if (!Configs.CROWD_ADAPTIVE.value) {
-            budget = ceiling;
+            budgetMillis = Double.POSITIVE_INFINITY;
             return;
         }
-        budget = Math.min(budget, ceiling);
         int target = Configs.CROWD_TARGET_FPS.value;
-        if (fps < target * 0.95f)
-            budget = Math.max(2, budget - 1);
-        else if (fps > target * 1.15f)
-            budget = Math.min(ceiling, budget + 1);
+        double used = totalCost;
+        if (fps < target * 0.95f) {
+            // over the frame time we may spend: take the missing time (and a bit) off what avatars use now
+            double missing = 1000.0 / Math.max(fps, 1) - 1000.0 / target;
+            budgetMillis = Math.max(0.2, Math.min(budgetMillis, used) - Math.max(missing * 0.5, used * 0.1));
+        } else if (fps > target * 1.15f && budgetMillis != Double.POSITIVE_INFINITY) {
+            budgetMillis = budgetMillis * 1.15 + 0.1;
+            if (budgetMillis > fullTotal() * 1.5)
+                budgetMillis = Double.POSITIVE_INFINITY;
+        }
+    }
+
+    private static double fullTotal() {
+        double sum = 0;
+        for (double c : fullCost.values())
+            sum += c;
+        return sum;
     }
 
     public static void onTick(Minecraft mc) {
         ClientLevel level = mc.level;
         if (!Configs.CROWD_CONTROL.value || level == null || mc.player == null) {
             HIDDEN.clear();
-            shown = hidden = 0;
+            THIN.clear();
+            shown = hidden = thinned = 0;
             return;
         }
 
@@ -98,6 +141,8 @@ public final class CrowdControl {
         UUID self = mc.player.getUUID();
         double maxDistance = Configs.CROWD_DISTANCE.value;
         boolean skipBehind = Configs.CROWD_SKIP_BEHIND.value;
+        Player looked = lookedAt(mc);
+        UUID lookedId = looked == null ? null : looked.getUUID();
 
         Map<UUID, Player> players = new HashMap<>();
         for (Player player : level.players())
@@ -113,6 +158,8 @@ public final class CrowdControl {
             Entity entity = players.get(owner);
             if (entity == null) {
                 HIDDEN.remove(owner);
+                THIN.remove(owner);
+                stateSince.remove(owner);
                 continue;
             }
             Vec3 toEntity = entity.position().add(0, entity.getBbHeight() * 0.5, 0).subtract(cameraPos);
@@ -123,20 +170,91 @@ public final class CrowdControl {
         }
         rows.sort(Comparator.comparingDouble(Row::distance));
 
-        int allowance = Math.min(budget, Configs.CROWD_MAX_AVATARS.value);
-        int rank = 0, hiddenNow = 0;
+        // fixed rules
+        int allowance = Configs.CROWD_MAX_AVATARS.value;
+        int rank = 0;
+        List<Row> visible = new ArrayList<>();
+        Set<UUID> fixedHidden = new java.util.HashSet<>();
         for (Row row : rows) {
             boolean hide = row.distance > maxDistance || rank >= allowance || (skipBehind && !row.inFront);
             if (hide) {
-                HIDDEN.add(row.owner);
-                hiddenNow++;
+                fixedHidden.add(row.owner);
             } else {
-                HIDDEN.remove(row.owner);
+                visible.add(row);
                 rank++;
             }
         }
-        shown = rank;
+
+        // the time budget: who is thinned or hidden on top of that (0 full, 1 thin, 2 hidden)
+        Map<UUID, Integer> want = new HashMap<>();
+        if (Configs.CROWD_ADAPTIVE.value && budgetMillis != Double.POSITIVE_INFINITY) {
+            double average = fullCost.isEmpty() ? 0.5 : fullTotal() / fullCost.size();
+            double total = 0;
+            List<Row> candidates = new ArrayList<>();
+            Map<UUID, Double> cost = new HashMap<>();
+            for (Row row : visible) {
+                double c = fullCost.getOrDefault(row.owner, average);
+                cost.put(row.owner, c);
+                total += c;
+                if (row.distance >= NEAR && !row.owner.equals(lookedId))
+                    candidates.add(row);
+            }
+            candidates.sort(Comparator.comparingDouble((Row row) -> cost.get(row.owner) * Math.max(row.distance, 1)).reversed());
+            for (Row row : candidates) {
+                if (total <= budgetMillis)
+                    break;
+                want.put(row.owner, 1);
+                total -= cost.get(row.owner) * THIN_SAVES;
+            }
+            for (Row row : candidates) {
+                if (total <= budgetMillis)
+                    break;
+                want.put(row.owner, 2);
+                total -= cost.get(row.owner) * (1 - THIN_SAVES);
+            }
+        }
+
+        long now = System.nanoTime();
+        int hiddenNow = 0, thinNow = 0, shownNow = 0;
+        for (Row row : rows) {
+            UUID owner = row.owner;
+            if (fixedHidden.contains(owner)) {
+                HIDDEN.add(owner);
+                THIN.remove(owner);
+                stateSince.remove(owner);
+                hiddenNow++;
+                continue;
+            }
+            int current = HIDDEN.contains(owner) ? 2 : THIN.contains(owner) ? 1 : 0;
+            int target = want.getOrDefault(owner, 0);
+            int next = current;
+            if (target > current) {
+                next = target; // getting worse happens at once: the frame rate needs it
+            } else if (target < current) {
+                Long since = stateSince.get(owner);
+                if (since == null || now - since >= HOLD_NANOS)
+                    next = current - 1; // getting better one step at a time, after a hold
+            }
+            if (next != current || !stateSince.containsKey(owner))
+                stateSince.put(owner, now);
+            if (next == 2) {
+                HIDDEN.add(owner);
+                THIN.remove(owner);
+                hiddenNow++;
+            } else {
+                HIDDEN.remove(owner);
+                if (next == 1) {
+                    THIN.add(owner);
+                    thinNow++;
+                } else {
+                    THIN.remove(owner);
+                }
+                shownNow++;
+            }
+        }
+        shown = shownNow;
         hidden = hiddenNow;
+        thinned = thinNow;
     }
 
     private static void measureCosts(long frames) {
@@ -153,10 +271,15 @@ public final class CrowdControl {
             double ms = spent / 1e6 / frames;
             total += ms;
             list.add(new Cost(entry.getKey(), ms));
+            // only a full drawing tells the avatar's real cost
+            if (!THIN.contains(entry.getKey()) && !HIDDEN.contains(entry.getKey()))
+                fullCost.put(entry.getKey(), ms);
         }
         list.sort(Comparator.comparingDouble(Cost::millisPerFrame).reversed());
         costs = List.copyOf(list);
         totalCost = total;
+        if (fullCost.size() > 512)
+            fullCost.clear();
     }
 
     /** Avatars that were drawn during the last second, the most expensive first. */
@@ -172,8 +295,17 @@ public final class CrowdControl {
         return fps;
     }
 
-    public static int budget() {
-        return Math.min(budget, Configs.CROWD_MAX_AVATARS.value);
+    /** The adaptive time budget for other players' avatars in ms per frame, infinite when not limiting. */
+    public static double budgetMillis() {
+        return budgetMillis;
+    }
+
+    /** For tests: forget the budget and every avatar's state. */
+    public static void reset() {
+        budgetMillis = Double.POSITIVE_INFINITY;
+        HIDDEN.clear();
+        THIN.clear();
+        stateSince.clear();
     }
 
     // -- keys and buttons --

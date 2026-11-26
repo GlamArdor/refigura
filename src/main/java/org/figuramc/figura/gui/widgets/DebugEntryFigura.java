@@ -44,8 +44,11 @@ public class DebugEntryFigura implements DebugScreenEntry {
         lines.add(String.format("Pings per second: ↑%d, ↓%d", NetworkStuff.pingsSent, NetworkStuff.pingsReceived));
 
         // crowd control and what the avatars cost
-        if (Configs.CROWD_CONTROL.value)
-            lines.add(String.format("Crowd: %d shown, %d hidden, limit %d", CrowdControl.shownCount(), CrowdControl.hiddenCount(), CrowdControl.budget()));
+        if (Configs.CROWD_CONTROL.value) {
+            double budget = CrowdControl.budgetMillis();
+            lines.add(String.format("Crowd: %d shown (%d thinned), %d hidden, budget %s", CrowdControl.shownCount(), CrowdControl.thinCount(), CrowdControl.hiddenCount(),
+                    budget == Double.POSITIVE_INFINITY ? "-" : String.format("%.1f ms", budget)));
+        }
         List<CrowdControl.Cost> costs = CrowdControl.costs();
         if (!costs.isEmpty()) {
             lines.add(String.format(java.util.Locale.ROOT, "Avatars: %.2f ms/frame", CrowdControl.totalCost()));

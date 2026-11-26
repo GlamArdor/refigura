@@ -496,12 +496,13 @@ public class Avatar {
     }
 
     public void renderEvent(float delta, FiguraMat4 poseMatrix) {
-        if (loaded && luaRuntime != null && luaRuntime.getUser() != null)
+        // thinned by the crowd budget: every other frame the model keeps what the scripts made of the last one
+        if (loaded && luaRuntime != null && luaRuntime.getUser() != null && !CrowdControl.isThinFrame(this))
             run("RENDER", render, delta, renderMode.name(), poseMatrix);
     }
 
     public void postRenderEvent(float delta, FiguraMat4 poseMatrix) {
-        if (loaded && luaRuntime != null && luaRuntime.getUser() != null)
+        if (loaded && luaRuntime != null && luaRuntime.getUser() != null && !CrowdControl.isThinFrame(this))
             run("POST_RENDER", render.post(), delta, renderMode.name(), poseMatrix);
         renderMode = EntityRenderMode.OTHER;
     }

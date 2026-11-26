@@ -6,7 +6,7 @@
     "figura.config.crowd_skip_behind": "Не считать тех, кто за спиной",
     "figura.config.crowd_skip_behind.tooltip": "Аватары далеко за камерой перестают выполнять скрипты",
     "figura.config.crowd_adaptive": "Подстраиваться под FPS",
-    "figura.config.crowd_adaptive.tooltip": "Показывать меньше аватаров, пока FPS ниже цели, и снова больше, когда есть запас",
+    "figura.config.crowd_adaptive.tooltip": "Пока FPS ниже цели, у дорогих и дальних аватаров скрипты сначала идут через кадр, потом вместо аватара показывается скин. Аватары ближе 8 блоков и тот, на кого смотришь, не трогаются. Возвращаются через несколько секунд после того, как появился запас",
     "figura.config.crowd_distance": "Дальность",
     "figura.config.crowd_distance.tooltip": "Аватары дальше этого числа блоков не показываются",
     "figura.config.crowd_max_avatars": "Максимум аватаров",

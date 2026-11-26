@@ -43,6 +43,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     // the split matrix pass of a worker draw (Avatar.updateMatrices / drawOnWorker): the game thread walks only
     // what leads to pivots, which layers need right away, the worker walks everything without saving pivots again
     public boolean pivotsOnly, skipPivotSaving;
+    /** Part functions skipped this frame: the avatar is thinned by the crowd budget (CrowdControl.isThinFrame). */
+    protected boolean thinFrame;
 
     public static final FiguraMat4 CAMERA_POS_TO_WORLD_MATRIX = FiguraMat4.of();
 
@@ -66,7 +68,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
     @Override
     public int render() {
-        return commonRender(1.5d);
+        thinFrame = org.figuramc.figura.avatar.CrowdControl.isThinFrame(avatar);
+        try {
+            return commonRender(1.5d);
+        } finally {
+            thinFrame = false;
+        }
     }
 
     @Override
@@ -279,7 +286,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // pre render function
-        if (part.preRender != null) {
+        if (part.preRender != null && !thinFrame) {
             FiguraMod.popPushProfiler("preRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.preRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
@@ -342,7 +349,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // mid render function
-        if (part.midRender != null) {
+        if (part.midRender != null && !thinFrame) {
             FiguraMod.popPushProfiler("midRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.midRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
@@ -421,7 +428,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         part.resetVanillaTransforms();
 
         // post render function
-        if (part.postRender != null) {
+        if (part.postRender != null && !thinFrame) {
             FiguraMod.popPushProfiler("postRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.postRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
