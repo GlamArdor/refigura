@@ -44,6 +44,14 @@ public final class FiguraFullRun implements ClientModInitializer {
 			if (mc == null)
 				return;
 			lines.add("in the world");
+			if (System.getProperty("fullrun.share") != null) {
+				ShareRun.run(mc, lines);
+				write();
+				on(mc, mc::stop);
+				return;
+			}
+			if (System.getProperty("fullrun.shaders") != null)
+				lines.add("shaders: " + System.getProperty("fullrun.shaders"));
 			Thread.sleep(8000);
 			Path source = Path.of(System.getProperty("figuratest.source"));
 
@@ -127,7 +135,7 @@ public final class FiguraFullRun implements ClientModInitializer {
 					p.setId(810000 + index);
 					double angle = mc.player.getYRot() * Math.PI / 180;
 					double fx = -Math.sin(angle), fz = Math.cos(angle);
-					double side = (index % 6 - 2.5) * 1.6, ahead = 4 + (index / 6) * 2.5;
+					double side = (index % 6 - 2.5) * 1.6, ahead = (System.getProperty("fullrun.turn") != null ? 10 : 4) + (index / 6) * 2.5;
 					p.snapTo(mc.player.getX() + fx * ahead - fz * side, mc.player.getY(), mc.player.getZ() + fz * ahead + fx * side, mc.player.getYRot() + 180, 0);
 					p.yBodyRot = p.yBodyRotO = p.yHeadRot = p.yHeadRotO = mc.player.getYRot() + 180;
 					mc.level.addEntity(p);
@@ -144,6 +152,12 @@ public final class FiguraFullRun implements ClientModInitializer {
 				else lines.add("  avatar " + cached.get(i).getFileName() + ": " + (a == null ? "none" : "error " + (a.errorText == null ? "" : a.errorText.getString())));
 			}
 			lines.add(ok + " of " + ids.size() + " guest avatars run");
+			if (System.getProperty("fullrun.turn") != null) {
+				TurnRun.run(mc, lines, ids);
+				write();
+				on(mc, mc::stop);
+				return;
+			}
 			lines.add(String.format(Locale.ROOT, "fps with avatars: %.0f", fps(6000)));
 			shot(mc, "figura-fullrun-crowd.png");
 			on(mc, () -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -167,7 +181,14 @@ public final class FiguraFullRun implements ClientModInitializer {
 		while ((mc = Minecraft.getInstance()) == null || mc.level == null || mc.player == null) {
 			Thread.sleep(1000);
 			waited++;
-			if (waited == 25 && mc != null && mc.level == null) {
+			// quick play into a server does not happen in this profile: connect from here
+			if (waited == 20 && mc != null && mc.level == null && System.getProperty("fullrun.share") != null) {
+				Minecraft c = mc;
+				c.execute(() -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new net.minecraft.client.gui.screens.TitleScreen(), c,
+						net.minecraft.client.multiplayer.resolver.ServerAddress.parseString("localhost:25565"),
+						new net.minecraft.client.multiplayer.ServerData("sharetest", "localhost:25565", net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
+			}
+			if (waited == 25 && mc != null && mc.level == null && System.getProperty("fullrun.share") == null) {
 				Minecraft c = mc;
 				c.execute(() -> {
 					c.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
@@ -183,19 +204,19 @@ public final class FiguraFullRun implements ClientModInitializer {
 		return mc;
 	}
 
-	private static double fps(long millis) throws InterruptedException {
+	static double fps(long millis) throws InterruptedException {
 		long frames = FiguraMod.frames;
 		long start = System.nanoTime();
 		Thread.sleep(millis);
 		return (FiguraMod.frames - frames) / ((System.nanoTime() - start) / 1e9);
 	}
 
-	private static void on(Minecraft mc, Runnable r) throws InterruptedException {
+	static void on(Minecraft mc, Runnable r) throws InterruptedException {
 		mc.execute(r);
 		Thread.sleep(50);
 	}
 
-	private static void shot(Minecraft mc, String name) throws InterruptedException {
+	static void shot(Minecraft mc, String name) throws InterruptedException {
 		mc.execute(() -> Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, message -> { }));
 		Thread.sleep(1500);
 	}
@@ -223,7 +244,7 @@ public final class FiguraFullRun implements ClientModInitializer {
 		return n;
 	}
 
-	private static void write() {
+	static void write() {
 		try {
 			Files.write(Path.of("fullrun.log"), lines);
 		} catch (Exception ignored) {

@@ -63,6 +63,26 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			}
 			double baseFps = fps(ctx, 3000);
 			log.info(String.format(Locale.ROOT, "fps without avatars: %.0f", baseFps));
+			if ("blink".equals(System.getProperty("figuratest.only"))) {
+				BlinkTest.run(ctx, log);
+				log.finish();
+				return;
+			}
+			if ("popup".equals(System.getProperty("figuratest.only"))) {
+				PopupTest.run(ctx, log);
+				log.finish();
+				return;
+			}
+			if ("held".equals(System.getProperty("figuratest.only"))) {
+				HeldItemTest.run(ctx, log);
+				log.finish();
+				return;
+			}
+			if ("reload".equals(System.getProperty("figuratest.only"))) {
+				ReloadRaceTest.run(ctx, log);
+				log.finish();
+				return;
+			}
 			if ("mine".equals(System.getProperty("figuratest.only"))) {
 				MineTest.run(ctx, log);
 				log.finish();

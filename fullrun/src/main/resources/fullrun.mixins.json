@@ -1,0 +1,8 @@
+{
+	"required": false,
+	"minVersion": "0.8",
+	"package": "fullrun.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [ "FakeMicrophoneMixin" ],
+	"injectors": { "defaultRequire": 1 }
+}

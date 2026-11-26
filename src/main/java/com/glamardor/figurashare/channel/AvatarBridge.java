@@ -167,6 +167,8 @@ public final class AvatarBridge {
      */
     /** Что именно мы поставили каждому игроку — чтобы отличать свой аватар от чужого и от пустого. */
     private static final Map<UUID, CompoundTag> OURS = new ConcurrentHashMap<>();
+    /** Поставленные, но ещё не применённые: setAvatar ждёт в очереди главного потока. */
+    private static final Map<UUID, Integer> APPLYING = new ConcurrentHashMap<>();
 
     public static void apply(UUID id, byte[] gzippedNbt) {
         if (gzippedNbt.length > MAX_AVATAR_BYTES) {
@@ -174,6 +176,9 @@ public final class AvatarBridge {
             return;
         }
         Minecraft client = Minecraft.getInstance();
+        // пока задача ждёт в очереди, сторож не должен счесть аватар потерянным и ставить его второй раз
+        // (вторая установка выбрасывала первую, ещё не собранную)
+        APPLYING.merge(id, 1, Integer::sum);
         client.execute(() -> {
             try {
                 CompoundTag nbt = NbtIo.readCompressed(new ByteArrayInputStream(gzippedNbt),
@@ -182,6 +187,8 @@ public final class AvatarBridge {
                 OURS.put(id, nbt);
             } catch (Throwable t) {
                 FiguraShare.LOGGER.error("Не применить аватар для " + id, t);
+            } finally {
+                APPLYING.computeIfPresent(id, (key, n) -> n > 1 ? n - 1 : null);
             }
         });
     }
@@ -203,6 +210,8 @@ public final class AvatarBridge {
      * невидимым. Сравниваем по самому объекту NBT, который отдавали: дёшево и точно.
      */
     public static boolean hasOurAvatar(UUID id) {
+        if (APPLYING.containsKey(id))
+            return true;
         CompoundTag ours = OURS.get(id);
         if (ours == null)
             return false;

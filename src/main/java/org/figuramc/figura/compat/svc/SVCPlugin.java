@@ -5,16 +5,11 @@ import de.maxhenkel.voicechat.api.events.ClientReceiveSoundEvent;
 import de.maxhenkel.voicechat.api.events.ClientSoundEvent;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.world.entity.player.Player;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
 import org.figuramc.figura.lua.FiguraLuaRuntime;
 import org.figuramc.figura.lua.api.event.LuaEvent;
-import org.figuramc.luaj.vm2.LuaNumber;
-import org.figuramc.luaj.vm2.LuaString;
-import org.figuramc.luaj.vm2.LuaTable;
 import org.figuramc.luaj.vm2.Varargs;
 
 import java.util.UUID;
@@ -40,7 +35,10 @@ public class SVCPlugin implements VoicechatPlugin {
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(ClientSoundEvent.class, this::onLocalPlayerSpeak);
-        registration.registerEvent(ClientReceiveSoundEvent.class, this::onLocalPlayerReceive);
+        // voice chat dispatches by the exact event class: the base ClientReceiveSoundEvent never fires, only these
+        // (EntitySound: a player nearby, StaticSound: a group member; their id is the speaker's UUID)
+        registration.registerEvent(ClientReceiveSoundEvent.EntitySound.class, this::onLocalPlayerReceive);
+        registration.registerEvent(ClientReceiveSoundEvent.StaticSound.class, this::onLocalPlayerReceive);
     }
 
     // another player's voice: that player's avatar hears it as MICROPHONE
@@ -50,17 +48,7 @@ public class SVCPlugin implements VoicechatPlugin {
         if (avatar == null || avatar.luaRuntime == null || avatar.luaRuntime.events.MICROPHONE.__len() <= 0)
             return;
         short[] pcm = event.getRawAudio().clone();
-        Minecraft.getInstance().execute(() -> {
-            Avatar current = AvatarManager.getLoadedAvatar(speaker);
-            if (current == null || current.luaRuntime == null)
-                return;
-            LuaEvent microphone = current.luaRuntime.events.MICROPHONE;
-            ClientLevel level = Minecraft.getInstance().level;
-            Player player = level == null ? null : level.getPlayerByUUID(speaker);
-            if (microphone.__len() <= 0 || player == null)
-                return;
-            current.run(microphone, current.render, LuaString.valueOf(player.getName().getString()), pcmLuaEncode(pcm));
-        });
+        Minecraft.getInstance().execute(() -> VoiceEvents.otherSpoke(speaker, pcm));
     }
 
     // the local player speaks: the old svc.microphone event, then HOST_MICROPHONE, which may change the voice
@@ -74,11 +62,7 @@ public class SVCPlugin implements VoicechatPlugin {
 
         if (!event.getVoicechat().isMuted() && runtime.events.LEGACY_MICROPHONE.__len() > 0) {
             short[] pcm = event.getRawAudio().clone();
-            Minecraft.getInstance().execute(() -> {
-                Avatar current = AvatarManager.getLoadedAvatar(FiguraMod.getLocalPlayerUUID());
-                if (current != null && current.luaRuntime != null)
-                    current.run(current.luaRuntime.events.LEGACY_MICROPHONE, current.tick, pcmLuaEncode(pcm));
-            });
+            Minecraft.getInstance().execute(() -> VoiceEvents.localSpoke(pcm));
         }
 
         LuaEvent hostMicrophone = runtime.events.HOST_MICROPHONE;
@@ -96,27 +80,13 @@ public class SVCPlugin implements VoicechatPlugin {
         try {
             if (local.luaRuntime != runtime || !local.loaded)
                 return;
-            Varargs result = runtime.run(hostMicrophone, local.render, pcmLuaEncode(event.getRawAudio()));
+            // its own budget: the render one belongs to the main thread
+            Varargs result = runtime.run(hostMicrophone, VoiceEvents.budget(local), VoiceEvents.pcmLuaEncode(event.getRawAudio()));
             if (result != null && result.istable(1))
-                event.setRawAudio(pcmLuaDecode(result.checktable(1)));
+                event.setRawAudio(VoiceEvents.pcmLuaDecode(result.checktable(1)));
         } catch (Exception ignored) {
         } finally {
             runtime.lock.unlock();
         }
-    }
-
-    // indices as FiguraSVC had them: written from 0, read back from 1; avatars depend on it
-    static LuaTable pcmLuaEncode(short[] rawAudio) {
-        LuaTable table = new LuaTable();
-        for (int i = 0; i < rawAudio.length; i++)
-            table.set(i, LuaNumber.valueOf(rawAudio[i]));
-        return table;
-    }
-
-    static short[] pcmLuaDecode(LuaTable table) {
-        short[] pcm = new short[table.length()];
-        for (int i = 0; i < pcm.length; i++)
-            pcm[i] = table.get(i + 1).toshort();
-        return pcm;
     }
 }

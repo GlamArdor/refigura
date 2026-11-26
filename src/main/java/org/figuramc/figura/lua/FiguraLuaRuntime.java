@@ -558,6 +558,13 @@ public class FiguraLuaRuntime {
     /** Generated classes by script file name and source, shared by every avatar that brings the same script. */
     private static final Map<String, org.figuramc.luaj.vm2.luajc.JavaGen> GENERATED = new java.util.concurrent.ConcurrentHashMap<>();
 
+    static {
+        // BCEL keeps its class repositories in a plain HashMap that every generated class looks up: the first two
+        // avatars compiled at once on two loader threads both inserted into it (ConcurrentModificationException,
+        // the script fell back to the interpreter). Made here, before any loader runs, later lookups only read.
+        org.figuramc.bcel.util.SyntheticRepository.getInstance();
+    }
+
     /** Script files compiled ahead (see precompile), by name; only these run compiled. */
     private static final java.util.Set<String> COMPILE_FAILURES = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, LuaFunction> precompiled = new java.util.concurrent.ConcurrentHashMap<>();

@@ -1,0 +1,5 @@
+{
+  "name": "svc-test",
+  "description": "Counts Simple Voice Chat events and sends pings, for fullrun -Pshare",
+  "authors": ["Glam_Ardor"]
+}

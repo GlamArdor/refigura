@@ -745,9 +745,17 @@ public class Avatar {
             }
         }
         renderer.currentFilterScheme = filter;
+        workerSetup = renderer.saveSetup();
     }
 
     private boolean matricesDeferred;
+    /**
+     * The renderer setup for this frame's worker draw. The layers between prepareWorkerDraw and the job reuse the
+     * renderer: an ITEM_RENDER part is drawn with the ITEM filter and the hand's matrices, and when the job starts
+     * after the layers (avatars with ITEM_RENDER, since 1.5.1) it drew the body with those: only the held part
+     * showed, the avatar was invisible. The job puts this back first.
+     */
+    private volatile FiguraRenderer.Setup workerSetup;
 
     /** The worker part: part matrices (when left for the worker), RENDER, the model with its part callbacks, POST_RENDER. */
     /** Time spent in drawOnWorker by part (ns, summed): matrices, RENDER event, model, POST_RENDER event, encoding. */
@@ -759,6 +767,9 @@ public class Avatar {
 
     public void drawOnWorker(FiguraBufferSource bufferSource, float delta, FiguraMat4 poseMatrix) {
         long t0 = System.nanoTime();
+        FiguraRenderer.Setup setup = workerSetup;
+        if (setup != null && renderer != null)
+            renderer.restoreSetup(setup);
         if (matricesDeferred && renderer != null) {
             matricesDeferred = false;
             // the same as updateMatrices: prepareWorkerDraw already read the vanilla model and the pose

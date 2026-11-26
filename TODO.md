@@ -3,12 +3,9 @@
 Work list for the fork, taken from the top. Done items move to the bottom with the version.
 
 ## Next
-Only checks that need the real game and the player (the dev client cannot do them):
-- Shaders: own textures without half-transparent pixels are drawn cutout since 1.3.0, which is another Iris
-  program than translucent; look at a few avatars with shaders on.
-- Real Simple Voice Chat (FiguraSVC events), Emotecraft on avatars using ExtraBone.
-- Adaptive crowd control (Performance > Adaptive, off by default) on the server: whether thinned avatars (scripts
-  every other frame) look acceptable, and whether 8 blocks / 3 s hold feel right.
+- Figura Share bridge from a licensed client (official avatars and pings handed to offline players): needs a licensed
+  account in the test; the offline side (Paper 26.3 + FiguraShareBridge, two clients) passed in 1.5.10.
+- Simple Voice Chat groups (StaticSound) are registered since 1.5.9 but were not tried with a real group.
 
 How to measure: `tools/testdata.sh` (and `tools/testdata.sh heavy`) fill the test crowds; `tools/bench.sh <commit>
 <mode> [gl|vulkan] [testdata|testdata-heavy]` measures any version on them, alone and steady. Do not compare a mode
@@ -99,3 +96,27 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   (com.glamardor.figurashare, provides figurashare): offline-mode players get avatars and pings through the
   FiguraShareBridge plugin on the game server, licensed clients bridge the official ones to them. Not tested
   end to end yet (needs a Paper server with the plugin and two clients).
+- 1.5.9 - 1.5.12, found with a local Paper 26.3 server (FiguraShareBridge, Simple Voice Chat) and two fullrun clients
+  (fullrun -Pshare=<name>, a fake microphone in fullrun's mixin, avatar fullrun/avatars/svc-test), and from players:
+  - MICROPHONE (another player's voice) never ran: voice chat dispatches by the exact class, the plugin listened to
+    the base ClientReceiveSoundEvent; now EntitySound and StaticSound.
+  - Voice events used the RENDER budget, refilled only when the avatar is drawn: a player talking behind the camera
+    or before the first frame broke their avatar ("overran resource limits"). Every voice frame gets its own budget
+    (compat/svc/VoiceEvents; game test -Pfiguratest.only=reload: 200 frames behind the camera on default trust).
+  - Figura Share applied an avatar twice when its watchdog ran before the queued apply (the first build was thrown
+    away): pending applies count as ours.
+  - Two loader threads compiling at once broke BCEL's repository map (ConcurrentModificationException, the script
+    fell back to the interpreter): the repository is made once before any loader runs.
+  - Avatars with ITEM_RENDER on other players were invisible holding an item their script replaces (Рыцарь котик
+    with a sword): since 1.5.1 their job starts after the layers, and the item layer had left the renderer set up
+    for the item; the job restores the setup saved for the body (-Pfiguratest.only=held -Pfiguratest.held=<folder>).
+  - The popup menu was never drawn (OpenGL and Vulkan): 26.x projects with reversed infinite depth, "z < 1" was
+    always true. worldToScreenSpace (also the Lua one) gives z like the old OpenGL projection again
+    (-Pfiguratest.only=popup).
+  - Head blink when turning quickly onto an avatar: the behind-the-camera rule is decided per tick and the avatar
+    was drawn as its vanilla skin until the next one (an avatar that shrinks the vanilla head blinked). Avatars
+    hidden only for being behind are shown again at the start of the frame the player turns to them. fullrun -Pturn:
+    12 of 12 turns showed the skin before, 0 after (the game test renders one frame per tick and cannot show it).
+  - Checked, no change needed: shaders on Vulkan (Iris 1.12, MakeUp UltraFast and Complementary Reimagined, crowd
+    and own avatar drawn whole); adaptive crowd control (thins then hides, never within 8 blocks, at most 2 state
+    changes per avatar, all back within 6 s on an easy target).

@@ -12,6 +12,7 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:0.20.1"
 	compileOnly files(figuraJar)
 	compileOnly files("${profile}/mods/fabric-api-0.166.2+26.3.jar")
+	compileOnly fileTree("${profile}/mods") { include 'voicechat-fabric-*.jar' }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -27,18 +28,49 @@ java {
 loom {
 	runs {
 		client {
-			runDir "run"
+			// -Prundir=<dir>: a second client next to the first one (fullrun -Pshare)
+			runDir project.findProperty("rundir") ?: "run"
 			// the profile's mods without its own copy of the fork, plus the jar just built
 			// -Pwithout=a,b: leave out the jars whose names contain any of these (finding a mod that interferes)
 			def without = project.hasProperty("without") ? project.property("without").toString().toLowerCase().split(",").findAll { !it.trim().isEmpty() } : []
 			def profileMods = file("${profile}/mods").listFiles().findAll { it.name.endsWith('.jar') && !it.name.startsWith('figura-unified') && !it.name.startsWith('refigura') && !without.any { w -> it.name.toLowerCase().contains(w) } }
 			vmArg "-Dfabric.addMods=${(profileMods + [figuraJar]).join(File.pathSeparator)}"
 			vmArg "-Xmx6G"
+			// -Pturn: turning onto guests from behind between ticks (CrowdControl's behind rule)
+			if (project.hasProperty("turn")) vmArg "-Dfullrun.turn=true"
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
 			vmArg "-Dfiguratest.source=${rootDir}/../testdata-heavy"
-			programArgs "--quickPlaySingleplayer", "New World", "--username", "Glam_Ardor"
+			// -Pshare=<name>: into the Paper server on localhost as that offline player, with a microphone that speaks
+			// (Simple Voice Chat events, Figura Share avatars and pings between two clients)
+			if (project.hasProperty("share")) {
+				programArgs "--quickPlayMultiplayer", "localhost:25565", "--username", project.property("share")
+				vmArg "-Dfullrun.share=${project.property("share")}"
+				vmArg "-Dfullrun.fakemic=true"
+				vmArg "-Dfullrun.avatars=${rootDir}/avatars"
+			} else {
+				programArgs "--quickPlaySingleplayer", "New World", "--username", "Glam_Ardor"
+			}
+			// -Pshaders=<pack in the profile's shaderpacks>: Iris with that pack on for the whole run
+			if (project.hasProperty("shaders")) vmArg "-Dfullrun.shaders=${project.property("shaders")}"
 			// -Pvulkan: the renderer the player uses
 			if (project.hasProperty("vulkan")) programArgs "--graphicsBackend", "vulkan"
+		}
+	}
+}
+
+// -Pshaders: the pack and Iris' switch written before the game starts (Iris reads its config while loading)
+tasks.matching { it.name == "runClient" }.configureEach {
+	doFirst {
+		def runDir = file(project.findProperty("rundir") ?: "run")
+		def config = new File(runDir, "config/iris.properties")
+		if (!config.isFile())
+			return
+		def pack = project.findProperty("shaders")
+		if (pack) {
+			copy { from "${profile}/shaderpacks/${pack}"; into new File(runDir, "shaderpacks") }
+			config.text = config.text.replaceAll(/(?m)^enableShaders=.*/, "enableShaders=true").replaceAll(/(?m)^shaderPack=.*/, "shaderPack=${pack}")
+		} else {
+			config.text = config.text.replaceAll(/(?m)^enableShaders=.*/, "enableShaders=false")
 		}
 	}
 }

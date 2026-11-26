@@ -101,7 +101,14 @@ public class MathUtils {
         projMat.transform(projectiveCamSpace);
         float w = projectiveCamSpace.w();
 
-        return FiguraVec4.of(projectiveCamSpace.x() / w, projectiveCamSpace.y() / w, projectiveCamSpace.z() / w, Math.sqrt(posDiff.dot(posDiff)));
+        // 26.x projects with reversed, infinite depth (z = near / distance): z is given as the OpenGL projection of
+        // older versions had it, which avatars and the popup menu test ("z > 1": in front of the camera)
+        var forward = camera.forwardVector();
+        double depth = posDiff.x * forward.x() + posDiff.y * forward.y() + posDiff.z * forward.z();
+        double near = 0.05, far = Math.max(minecraft.options.getEffectiveRenderDistance() * 16 * 4, 32);
+        double z = depth == 0 ? Double.POSITIVE_INFINITY : (far + near) / (far - near) + 2 * far * near / ((far - near) * depth);
+
+        return FiguraVec4.of(projectiveCamSpace.x() / w, projectiveCamSpace.y() / w, z, Math.sqrt(posDiff.dot(posDiff)));
     }
 
     private static final String[] SIZE_UNITS = {"B", "KiB", "MiB", "GiB"};

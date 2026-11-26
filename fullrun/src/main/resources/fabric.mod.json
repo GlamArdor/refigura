@@ -5,5 +5,6 @@
 	"name": "Figura full profile check",
 	"environment": "client",
 	"entrypoints": { "client": [ "fullrun.FiguraFullRun" ] },
+	"mixins": [ "fullrun.mixins.json" ],
 	"depends": { "fabricloader": "*", "figura": "*" }
 }

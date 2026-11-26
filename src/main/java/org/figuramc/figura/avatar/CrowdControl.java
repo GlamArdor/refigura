@@ -39,6 +39,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CrowdControl {
     private static final Set<UUID> HIDDEN = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> THIN = ConcurrentHashMap.newKeySet();
+    /** Hidden only for being behind the camera: shown again in the very frame the player turns to them. */
+    private static final Set<UUID> BEHIND = ConcurrentHashMap.newKeySet();
+    /** Switch for the game test's A/B. */
+    public static boolean revealOnTurn = true;
     /** Never thinned or hidden by the budget: this close, or looked at. */
     static final double NEAR = 8;
     /** How long an avatar stays thinned or hidden at least before it may come back a step. */
@@ -70,9 +74,25 @@ public final class CrowdControl {
         return avatar != null && !HIDDEN.isEmpty() && HIDDEN.contains(avatar.owner);
     }
 
+    /** Game test only: avatars thinned whatever the budget says (how scripts behave at half their frame rate). */
+    public static volatile Set<UUID> forcedThin = Set.of();
+
+    /** Entities drawn while their avatar was hidden for being behind the camera (vanilla skin in view), for tests. */
+    public static volatile long behindDraws;
+
+    /** isHidden for an entity being drawn now. */
+    public static boolean hiddenOnDraw(Avatar avatar) {
+        if (!isHidden(avatar))
+            return false;
+        if (BEHIND.contains(avatar.owner))
+            behindDraws++;
+        return true;
+    }
+
     /** Whether this avatar's scripts skip this frame (thinned by the budget: every other frame). */
     public static boolean isThinFrame(Avatar avatar) {
-        if (avatar == null || THIN.isEmpty() || avatar.isHost || avatar.owner == null || !THIN.contains(avatar.owner))
+        if (avatar == null || THIN.isEmpty() && forcedThin.isEmpty() || avatar.isHost || avatar.owner == null
+                || !THIN.contains(avatar.owner) && !forcedThin.contains(avatar.owner))
             return false;
         return ((org.figuramc.figura.FiguraMod.frames + avatar.owner.hashCode()) & 1) == 1;
     }
@@ -95,6 +115,8 @@ public final class CrowdControl {
 
     /** Adaptive mode: the avatars' time budget shrinks under the target frame rate and grows with headroom. */
     public static void onFrame(long frames) {
+        if (revealOnTurn && !BEHIND.isEmpty())
+            revealTurnedTo(Minecraft.getInstance());
         long now = System.nanoTime();
         if (now - secondStart < 1_000_000_000L)
             return;
@@ -131,6 +153,7 @@ public final class CrowdControl {
         if (!Configs.CROWD_CONTROL.value || level == null || mc.player == null) {
             HIDDEN.clear();
             THIN.clear();
+            BEHIND.clear();
             shown = hidden = thinned = 0;
             return;
         }
@@ -159,6 +182,7 @@ public final class CrowdControl {
             if (entity == null) {
                 HIDDEN.remove(owner);
                 THIN.remove(owner);
+                BEHIND.remove(owner);
                 stateSince.remove(owner);
                 continue;
             }
@@ -176,7 +200,12 @@ public final class CrowdControl {
         List<Row> visible = new ArrayList<>();
         Set<UUID> fixedHidden = new java.util.HashSet<>();
         for (Row row : rows) {
-            boolean hide = row.distance > maxDistance || rank >= allowance || (skipBehind && !row.inFront);
+            boolean far = row.distance > maxDistance || rank >= allowance;
+            boolean hide = far || (skipBehind && !row.inFront);
+            if (hide && !far)
+                BEHIND.add(row.owner);
+            else
+                BEHIND.remove(row.owner);
             if (hide) {
                 fixedHidden.add(row.owner);
             } else {
@@ -305,6 +334,7 @@ public final class CrowdControl {
         budgetMillis = Double.POSITIVE_INFINITY;
         HIDDEN.clear();
         THIN.clear();
+        BEHIND.clear();
         stateSince.clear();
     }
 
@@ -357,6 +387,37 @@ public final class CrowdControl {
      * Whoever is closest to the centre of the screen, not just the crosshair target: that one only reaches a
      * few blocks, and the avatar worth turning off is usually across the square.
      */
+    /**
+     * The behind rule is decided once a tick, but a quick turn brings an avatar from behind into view between two
+     * ticks: until the next one it was drawn as its vanilla skin (players saw a head blink when turning to someone
+     * whose avatar shrinks the vanilla head). At the start of every frame, with the player's view already turned by
+     * the mouse, those now in front are shown at once.
+     */
+    private static void revealTurnedTo(Minecraft mc) {
+        if (mc.level == null || mc.player == null) {
+            BEHIND.clear();
+            return;
+        }
+        Vec3 look = Vec3.directionFromRotation(mc.player.getXRot(), mc.player.getYRot());
+        if (mc.options.getCameraType() == net.minecraft.client.CameraType.THIRD_PERSON_FRONT)
+            look = look.scale(-1);
+        Vec3 eyes = mc.player.getEyePosition();
+        for (UUID owner : BEHIND) {
+            Player player = mc.level.getPlayerByUUID(owner);
+            if (player == null) {
+                BEHIND.remove(owner);
+                continue;
+            }
+            Vec3 to = player.position().add(0, player.getBbHeight() * 0.5, 0).subtract(eyes);
+            double distance = to.length();
+            // a little wider than the tick's cone: in third person the camera sits behind the eyes
+            if (distance < 8 || look.dot(to.scale(1 / distance)) > -0.1) {
+                BEHIND.remove(owner);
+                HIDDEN.remove(owner);
+            }
+        }
+    }
+
     private static Player lookedAt(Minecraft mc) {
         if (mc.level == null || mc.player == null)
             return null;

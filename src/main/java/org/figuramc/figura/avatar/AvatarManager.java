@@ -170,7 +170,7 @@ public class AvatarManager {
         Avatar avatar = getAvatarUnfiltered(state);
         if (avatar != null && Configs.SKIP_SHADOW_PASS.value && ClientAPI.isShadowPass())
             return null; // the shadow keeps the vanilla shape; the avatar is drawn once, in the main pass
-        return CrowdControl.isHidden(avatar) ? null : avatar;
+        return CrowdControl.hiddenOnDraw(avatar) ? null : avatar;
     }
 
     private static Avatar getAvatarUnfiltered(EntityRenderState state) {
@@ -182,13 +182,14 @@ public class AvatarManager {
         if (org.figuramc.figura.model.rendering.RenderShortcuts.on && ext.figura$getAvatarFrame() == frame && AvatarJobs.isMain())
             return (Avatar) ext.figura$getAvatar();
 
+        // unfiltered: getAvatar(state) asks crowd control on every call (it may show an avatar again mid-frame)
         Avatar avatar;
         if (state instanceof AvatarRenderState playerRenderState) {
-            avatar = getAvatar(Minecraft.getInstance().level.getEntity(playerRenderState.id));
+            avatar = getAvatarUnfiltered(Minecraft.getInstance().level.getEntity(playerRenderState.id));
         } else {
             Integer id = ext.figura$getEntityId();
             Entity entity = id != null ? Minecraft.getInstance().level.getEntity(id) : null;
-            avatar = getAvatar(entity);
+            avatar = getAvatarUnfiltered(entity);
         }
         if (AvatarJobs.isMain())
             ext.figura$setAvatar(avatar, frame);

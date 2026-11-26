@@ -95,15 +95,15 @@ public class PopupMenu {
             return;
         }
 
-        Matrix3x2fStack pose = gui.pose();
-        pose.pushMatrix();
-
         // world to screen space
         FiguraVec3 worldPos = FiguraVec3.fromVec3(entity.getPosition(minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false)));
         worldPos.add(0f, entity.getBbHeight() + 0.1f, 0f);
 
         FiguraVec4 vec = MathUtils.worldToScreenSpace(worldPos);
-        if (vec.z < 1) return; // too close
+        if (vec.z < 1) return; // behind the camera
+
+        Matrix3x2fStack pose = gui.pose();
+        pose.pushMatrix();
 
         Window window = minecraft.getWindow();
         double w = window.getGuiScaledWidth();

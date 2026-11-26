@@ -288,6 +288,27 @@ public abstract class FiguraRenderer {
         this.glowing = glowing;
     }
 
+    /** What setupRenderer set, kept for a draw that runs later (a worker job started after the layers). */
+    public record Setup(PartFilterScheme scheme, float tickDelta, int light, float alpha, int overlay, boolean translucent,
+                        boolean glowing, FiguraMat4 posMat, FiguraMat3 normalMat) {
+    }
+
+    public Setup saveSetup() {
+        return new Setup(currentFilterScheme, tickDelta, light, alpha, overlay, translucent, glowing, posMat.copy(), normalMat.copy());
+    }
+
+    public void restoreSetup(Setup setup) {
+        currentFilterScheme = setup.scheme;
+        tickDelta = setup.tickDelta;
+        light = setup.light;
+        alpha = setup.alpha;
+        overlay = setup.overlay;
+        translucent = setup.translucent;
+        glowing = setup.glowing;
+        posMat.set(setup.posMat);
+        normalMat.set(setup.normalMat);
+    }
+
     public void setMatrices(PoseStack matrices) {
         PoseStack.Pose pose = matrices.last();
         this.posMat.set(pose.pose());
