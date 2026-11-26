@@ -1,0 +1,9 @@
+{
+	"schemaVersion": 1,
+	"id": "figura_compare",
+	"version": "1.0.0",
+	"name": "Figura build comparison",
+	"environment": "client",
+	"entrypoints": { "client": [ "compare.Compare" ] },
+	"depends": { "fabricloader": "*", "figura": "*" }
+}

@@ -11,3 +11,9 @@ tools/*.pickle
 libs/compile/
 testdata/
 testdata-heavy/
+
+compare/harness/run/
+compare/harness/build/
+compare/harness/.gradle/
+compare/harness/run.log
+compare/*.jar

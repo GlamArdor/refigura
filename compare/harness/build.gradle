@@ -1,0 +1,40 @@
+// The same crowd measurement for any Figura build (this fork, NoFigura...): a client with only Fabric API and that
+// jar, the gametest's flat world, the 24 test avatars in the gametest's places, Vulkan. Writes compare.log.
+// usage: ./gradlew runClient -Pjar=<figura jar> [-Pcrowd=testdata|testdata-heavy] [-Pgl]
+plugins {
+	id 'net.fabricmc.fabric-loom' version '1.19.1'
+}
+
+def profile = 'C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3'
+def figuraJar = file(project.findProperty("jar") ?: fileTree('../../build/libs') { include 'figura-unified-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last())
+def fabricApi = file("${profile}/mods/fabric-api-0.166.2+26.3.jar")
+
+dependencies {
+	minecraft "com.mojang:minecraft:26.3"
+	implementation "net.fabricmc:fabric-loader:0.20.1"
+	compileOnly files(fabricApi)
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+loom {
+	runs {
+		client {
+			runDir "run"
+			vmArg "-Dfabric.addMods=${[fabricApi, figuraJar].join(File.pathSeparator)}"
+			vmArg "-Xmx6G"
+			vmArg "-Dcompare.source=${rootDir}/../../${project.findProperty("crowd") ?: "testdata"}"
+			vmArg "-Dcompare.rounds=${project.findProperty("rounds") ?: "3"}"
+			programArgs "--quickPlaySingleplayer", "New World", "--username", "Glam_Ardor"
+			if (!project.hasProperty("gl")) programArgs "--graphicsBackend", "vulkan"
+		}
+	}
+}
