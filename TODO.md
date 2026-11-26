@@ -93,3 +93,9 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   keep no debug frames, and the Molang helper of keyframes (q.anim_time from error('', 4)) got nil. Game test
   -Pfiguratest.only=mine -Pfiguratest.mine=<avatars folder>: each avatar on another player with the fork's paths
   and with the original ones; the player's 20 avatars and 100 unique recovered ones: no break left.
+- 1.5.8: back to the official Figura server by default (figura.moonlight-devs.org, TLS), spoken to exactly like
+  the original (BackendAddress.official(): Mojang login only, v4 UUIDs, no names in requests or subscriptions); the
+  own-server additions stay for any other address; a saved localhost:25500 is dropped. Figura Share built in
+  (com.glamardor.figurashare, provides figurashare): offline-mode players get avatars and pings through the
+  FiguraShareBridge plugin on the game server, licensed clients bridge the official ones to them. Not tested
+  end to end yet (needs a Paper server with the plugin and two clients).

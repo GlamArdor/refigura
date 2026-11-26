@@ -32,7 +32,8 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "org.figuramc.figura.fabric.FiguraModFabric"
+      "org.figuramc.figura.fabric.FiguraModFabric",
+      "com.glamardor.figurashare.FiguraShareClient"
     ],
     "modmenu": [
       "org.figuramc.figura.config.fabric.ModMenuConfig"
@@ -43,7 +44,8 @@
   },
   "mixins": [
     "figura.mixins.json",
-    "figura-common.mixins.json"
+    "figura-common.mixins.json",
+    "figurashare.mixins.json"
   ],
   "depends": {
     "java": ">=${java_version}",
@@ -70,7 +72,8 @@
   "provides": [
     "figuraextrabone",
     "figurasvc",
-    "figurav5addon"
+    "figurav5addon",
+    "figurashare"
   ],
   "recommends": {
     "voicechat": "*",

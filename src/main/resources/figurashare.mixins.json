@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "com.glamardor.figurashare.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"NetworkStuffMixin",
+		"S2CPingMixin",
+		"PlayerListHudMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

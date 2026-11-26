@@ -1,0 +1,44 @@
+{
+	"figurashare.config.title": "Figura Share",
+	"figurashare.search": "Search settings",
+
+	"figurashare.category.channel": "Channel",
+	"figurashare.category.publish": "Sharing",
+	"figurashare.category.safety": "Safety",
+	"figurashare.category.actions": "Actions",
+
+	"figurashare.option.receive": "Show other players' avatars",
+	"figurashare.option.receive.tooltip": "Read the channel and apply avatars to players Figura itself could not provide",
+
+	"figurashare.option.poll": "Check the channel every",
+	"figurashare.option.poll.tooltip": "How often to ask whether anything changed. The request is cheap, but under 10 seconds is pointless",
+
+	"figurashare.option.local_folder": "Folder instead of repository",
+	"figurashare.option.local_folder.tooltip": "Debug mode: the channel is read from this folder, no network involved. Empty means the normal Codeberg channel",
+
+	"figurashare.option.publish": "Share my avatar",
+	"figurashare.option.publish.tooltip": "Your avatar goes to the channel as soon as you change it",
+
+	"figurashare.option.bridge": "Act as a bridge",
+	"figurashare.option.bridge.tooltip": "Licensed accounts only: relay avatars Figura downloaded from the official backend so everyone else can see them",
+
+	"figurashare.option.bridge_period": "Bridge sweep every",
+	"figurashare.option.bridge_period.tooltip": "How often the bridge walks the player list looking for new avatars",
+
+	"figurashare.option.warn_key_change": "Warn when a key changes",
+	"figurashare.option.warn_key_change.tooltip": "Report to the server when a known player's signing key changes. It goes to the server console, not to chat. Usually a reinstall, but an impersonation looks the same",
+
+	"figurashare.option.sync_now": "Sync now",
+	"figurashare.option.sync_now.tooltip": "Re-read the whole channel without waiting for the next check",
+
+	"figurashare.option.publish_now": "Re-upload my avatar",
+	"figurashare.option.publish_now.tooltip": "Publish your avatar again even if it has not changed",
+
+	"figurashare.hint.commands": "Actions are available as commands: /figurashare sync, /figurashare publish, /figurashare reload",
+
+	"figurashare.unit.seconds": "%ss",
+
+	"figurashare.keys": "Figura Share",
+	"figurashare.key.config": "Open settings",
+	"figurashare.key.sync": "Sync channel"
+}

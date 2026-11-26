@@ -1,0 +1,44 @@
+{
+	"figurashare.config.title": "Figura Share",
+	"figurashare.search": "Поиск по настройкам",
+
+	"figurashare.category.channel": "Канал",
+	"figurashare.category.publish": "Публикация",
+	"figurashare.category.safety": "Безопасность",
+	"figurashare.category.actions": "Действия",
+
+	"figurashare.option.receive": "Показывать чужие аватары",
+	"figurashare.option.receive.tooltip": "Читать канал и подставлять аватары игрокам, у которых их не дала сама Figura",
+
+	"figurashare.option.poll": "Проверять канал каждые",
+	"figurashare.option.poll.tooltip": "Как часто спрашивать, менялось ли что-то в канале. Запрос дешёвый, но чаще 10 секунд смысла нет",
+
+	"figurashare.option.local_folder": "Папка вместо репозитория",
+	"figurashare.option.local_folder.tooltip": "Отладочный режим: канал берётся из указанной папки, сеть не используется. Пусто — обычная работа через Codeberg",
+
+	"figurashare.option.publish": "Выкладывать свой аватар",
+	"figurashare.option.publish.tooltip": "Свой аватар уезжает в канал сразу после смены",
+
+	"figurashare.option.bridge": "Работать мостом",
+	"figurashare.option.bridge.tooltip": "Только для лицензионных: перекладывать в канал аватары, которые Figura скачала с официального бэкенда, чтобы их видели остальные",
+
+	"figurashare.option.bridge_period": "Проход моста каждые",
+	"figurashare.option.bridge_period.tooltip": "Как часто мост проходит по списку игроков в поисках новых аватаров",
+
+	"figurashare.option.warn_key_change": "Предупреждать о смене ключа",
+	"figurashare.option.warn_key_change.tooltip": "Сообщать администрации, если у знакомого ника вдруг сменился ключ подписи. Запись уходит в консоль сервера, в чате её не видно. Обычно это переустановка игры, но так же выглядит и подмена",
+
+	"figurashare.option.sync_now": "Синхронизировать сейчас",
+	"figurashare.option.sync_now.tooltip": "Перечитать канал целиком, не дожидаясь очередной проверки",
+
+	"figurashare.option.publish_now": "Перезалить свой аватар",
+	"figurashare.option.publish_now.tooltip": "Выложить свой аватар заново, даже если он не менялся",
+
+	"figurashare.hint.commands": "Действия доступны командами: /figurashare sync, /figurashare publish, /figurashare reload",
+
+	"figurashare.unit.seconds": "%s с",
+
+	"figurashare.keys": "Figura Share",
+	"figurashare.key.config": "Открыть настройки",
+	"figurashare.key.sync": "Синхронизировать канал"
+}

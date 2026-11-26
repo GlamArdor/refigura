@@ -46,6 +46,11 @@ public final class ConfigManager {
                             continue;
                         }
                         String obj = object.getAsString();
+                        // ReFigura before 1.5.8 defaulted to its own server on localhost: back to the official one
+                        if (config == Configs.SERVER_IP && obj.trim().equals("localhost:25500"))
+                            continue;
+                        if (config == Configs.SERVER_TLS && json.has("server_ip") && json.get("server_ip").getAsString().trim().equals("localhost:25500"))
+                            continue;
                         if (config instanceof ConfigType.KeybindConfig keybind) {
                             keybind.keyBind.setKey(InputConstants.getKey(obj));
                         } else if (config instanceof ConfigType.InputConfig<?> input) {

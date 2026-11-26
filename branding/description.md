@@ -10,6 +10,7 @@
 - **Толпа в разы быстрее.** Чужие аватары считаются и рисуются на нескольких потоках, Lua-скрипты компилируются в байткод Java, мост Lua–Java обходится без рефлексии.
 - **Встроены ExtraBone, Figura v5 и FiguraSVC.** Отдельно их ставить не нужно.
 - **Контроль толпы:** дальность, лимит аватаров, пропуск тех, кто за спиной, клавиши «заблокировать / перезагрузить игрока в прицеле», самые тяжёлые аватары в F3.
+- **Пиратка тоже с аватарами.** Если на сервере стоит плагин FiguraShareBridge, игроки с пиратскими аккаунтами носят свои аватары и видят чужие, а лицензионные игроки с ReFigura сами пересылают им аватары и пинги с официального сервера Фигуры. Лицензия при этом работает с официальным сервером как обычно, на любых серверах.
 - **Исправлены вылеты LuaJ** (VerifyError скомпилированных скриптов), которые есть и в оригинале.
 
 ## Цифры
@@ -46,6 +47,7 @@ ReFigura заменяет Figura: id мода тот же (`figura`), поэто
 - Avatars and scripts made for Figura 0.1.6 work as they are.
 - Crowds of avatars several times faster: other players' avatars run and draw on worker threads, Lua scripts are compiled to Java bytecode, the Lua–Java bridge works without reflection.
 - ExtraBone, Figura v5 and FiguraSVC built in.
+- Offline-mode players get avatars too: with the FiguraShareBridge plugin on the server they wear their own avatars and see others', and licensed players running ReFigura pass them the avatars and pings from the official Figura server. Licensed accounts use the official server as usual, on any server.
 - Crowd control: distance, avatar limit, skipping avatars behind you, keys to block or reload the player you look at, the heaviest avatars in F3.
 - LuaJ crashes fixed (VerifyError in compiled scripts), present in the original too.
 

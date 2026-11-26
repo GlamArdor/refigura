@@ -32,6 +32,15 @@ public final class BackendAddress {
         return Configs.SERVER_TLS.value;
     }
 
+    /**
+     * The official Figura server: spoken to exactly like the original mod does (Mojang login only, v4 UUIDs, no
+     * names in requests). Offline-mode players get their avatars through the game server instead (figurashare).
+     */
+    public static boolean official() {
+        String host = host().toLowerCase(java.util.Locale.ROOT);
+        return host.equals("figura.moonlight-devs.org") || host.endsWith(".figuramc.org") || host.equals("figuramc.org");
+    }
+
     public static String http() {
         return (secure() ? "https://" : "http://") + hostWithPort() + "/api";
     }

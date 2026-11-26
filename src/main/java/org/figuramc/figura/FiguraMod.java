@@ -39,8 +39,8 @@ public class FiguraMod {
     public static long frames;
 
     /** The shared avatar server of this fork (licensed and pirated accounts together). */
-    public static final String DEFAULT_BACKEND = "localhost:25500";
-    public static final boolean DEFAULT_BACKEND_TLS = false;
+    public static final String DEFAULT_BACKEND = "figura.moonlight-devs.org";
+    public static final boolean DEFAULT_BACKEND_TLS = true;
 
     public static final String MOD_ID = "figura";
     public static final String MOD_NAME = "Figura";

@@ -47,7 +47,7 @@ public class C2SMessageHandler {
         dos.writeByte(SUB);
         writeUUID(id, dos);
         // the player's name lets the server match offline and online UUIDs of the same person
-        String name = org.figuramc.figura.utils.EntityUtils.getNameForUUID(id);
+        String name = org.figuramc.figura.backend2.BackendAddress.official() ? null : org.figuramc.figura.utils.EntityUtils.getNameForUUID(id);
         if (name != null)
             dos.write(name.getBytes(StandardCharsets.UTF_8));
         dos.close();

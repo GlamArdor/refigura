@@ -100,7 +100,7 @@ public class HttpAPI {
 
     public HttpRequest getUser(UUID id) {
         // the server knows players by name: their UUID differs between offline-mode servers and the launcher
-        String name = org.figuramc.figura.utils.EntityUtils.getNameForUUID(id);
+        String name = BackendAddress.official() ? null : org.figuramc.figura.utils.EntityUtils.getNameForUUID(id);
         return header(id.toString() + (name == null ? "" : "?name=" + java.net.URLEncoder.encode(name, StandardCharsets.UTF_8))).build();
     }
 

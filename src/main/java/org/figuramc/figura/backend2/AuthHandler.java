@@ -29,7 +29,12 @@ public class AuthHandler {
                 String username = user.getName();
                 String serverID = getServerID(username);
                 FiguraMod.debug("Joining \"{}\" on server \"{}\"", username, serverID);
-                // licensed accounts also prove themselves through Mojang; pirated ones only have the key
+                if (BackendAddress.official()) {
+                    minecraft.services().sessionService().joinServer(user.getProfileId(), user.getAccessToken(), serverID);
+                    NetworkStuff.authSuccess(request(HttpRequest.newBuilder(HttpAPI.getUri("/auth/verify?id=" + serverID)).build()));
+                    return;
+                }
+                // own server: licensed accounts also prove themselves through Mojang; pirated ones only have the key
                 try {
                     minecraft.services().sessionService().joinServer(user.getProfileId(), user.getAccessToken(), serverID);
                 } catch (Exception e) {
