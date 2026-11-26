@@ -9,6 +9,11 @@ tables (face.normals, curPhysBone.*), method lookups in the type's index table, 
 (isnil/narg/checkuserdata per argument), LuaDouble boxing of results.
 Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 -Pfiguratest.modes=4,7,6` (~2 min,
 mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction counting are in both).
+- 1.4.6 turned part world matrices back on for every avatar (needed for partToWorldMatrix and part light): measure
+  the cost in the crowd A/B and make them lazy (compute only for parts whose script reads partToWorldMatrix, or
+  that need world light), instead of a matrix copy and multiply per part per frame.
+- Test data: the 24-avatar cache in ContikRP 1.21.8 was cleared by Figura 1.21.8 (26.11, 05:27). Keep a copy of
+  the test avatars inside the repo (or build/), so the crowd test no longer depends on that cache.
 - Start the heaviest avatars' jobs before the entity pass (right after extraction), if that can be done safely.
 - Typed fast paths for the hottest vector methods (dot, length, normalized, operators) without the Object[] and
   boxing: a LuaFunction per method that checks the userdata types and calls the Java method directly.
@@ -53,3 +58,5 @@ mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction co
   worker thread's field instead of a ThreadLocal and divides only at the limit (luaj-core contik3, jse contik4).
   Game test: bridge semantics and the instruction limit of compiled Lua (-Pfiguratest.only=bridge).
   Даника physBone 3.5 -> 2.3 ms, slowest job 4.5 -> 3.2 ms; 24 avatars OpenGL 96 -> 125 fps, Vulkan 122 -> 162.
+- 1.4.4: LuaJ and BCEL moved into org.figuramc.* (Axiom ships unrelocated copies; mixed classes broke avatar builds).
+- 1.4.6: part world matrices and light updated again for avatars without world parts (physics hair stuck out).
