@@ -337,6 +337,69 @@ public class PartCustomization {
         target.secondaryTexture = secondaryTexture;
     }
 
+    /**
+     * What a customization stack entry is read for (matrices, scale, colours, light, render types, textures):
+     * copyTo without the part's own position, rotation, scale and pivots, which no stack entry is asked for.
+     */
+    void copyStackStateTo(PartCustomization target) {
+        target.partType = partType;
+        target.positionMatrix.set(positionMatrix);
+        target.uvMatrix.set(uvMatrix);
+        target.normalMatrix.set(normalMatrix);
+        target.stackScale.set(stackScale);
+        target.color.set(color);
+        target.color2.set(color2);
+        target.alpha = alpha;
+        target.light = light;
+        target.overlay = overlay;
+        target.needsMatrixRecalculation = false;
+        target.visible = visible;
+        target.vanillaVisible = vanillaVisible;
+        target.primaryRenderType = primaryRenderType;
+        target.secondaryRenderType = secondaryRenderType;
+        target.primaryTexture = primaryTexture;
+        target.secondaryTexture = secondaryTexture;
+    }
+
+    /** modify for stack entries: the multiplications by identity matrices and white are left out. */
+    void modifyStack(PartCustomization other) {
+        positionMatrix.rightMultiply(other.positionMatrix);
+        if (!other.uvMatrix.isIdentity())
+            uvMatrix.rightMultiply(other.uvMatrix);
+        if (!other.normalMatrix.isIdentity())
+            normalMatrix.rightMultiply(other.normalMatrix);
+
+        if (other.primaryRenderType != null)
+            primaryRenderType = other.primaryRenderType;
+        if (other.secondaryRenderType != null)
+            secondaryRenderType = other.secondaryRenderType;
+        visible = other.visible;
+        if (other.vanillaVisible != null)
+            vanillaVisible = other.vanillaVisible;
+        if (other.light != null)
+            light = other.light;
+        if (other.overlay != null)
+            overlay = other.overlay;
+        if (other.alpha != null)
+            alpha = alpha != null ? alpha * other.alpha : other.alpha;
+
+        FiguraVec3 s = other.stackScale;
+        if (s.x != 1 || s.y != 1 || s.z != 1)
+            stackScale.multiply(s);
+        FiguraVec3 c = other.color;
+        if (c.x != 1 || c.y != 1 || c.z != 1)
+            color.multiply(c);
+        c = other.color2;
+        if (c.x != 1 || c.y != 1 || c.z != 1)
+            color2.multiply(c);
+
+        if (other.primaryTexture != null)
+            primaryTexture = other.primaryTexture;
+        if (other.secondaryTexture != null)
+            secondaryTexture = other.secondaryTexture;
+        needsMatrixRecalculation = false;
+    }
+
     // Modify this object using the information contained in the other object
     public void modify(PartCustomization other) {
         positionMatrix.rightMultiply(other.positionMatrix);
@@ -416,10 +479,13 @@ public class PartCustomization {
                 newCustomization = stack[size] = new PartCustomization();
 
             // copy stack
-            peek().copyTo(newCustomization);
-
-            // modify
-            newCustomization.modify(customization);
+            if (NO_POOL) {
+                peek().copyTo(newCustomization);
+                newCustomization.modify(customization);
+            } else {
+                peek().copyStackStateTo(newCustomization);
+                newCustomization.modifyStack(customization);
+            }
 
             size++;
         }

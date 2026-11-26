@@ -786,4 +786,9 @@ public class FiguraMat3 extends FiguraMatrix<FiguraMat3, FiguraVec3> {
         }
         throw new LuaError("Illegal arguments to Matrix3 __newindex: " + string + ", " + value);
     }
+
+    /** Exactly the identity (untouched uv and normal matrices of most parts): multiplying by it changes nothing. */
+    public boolean isIdentity() {
+        return v11 == 1 && v22 == 1 && v33 == 1 && v12 == 0 && v13 == 0 && v21 == 0 && v23 == 0 && v31 == 0 && v32 == 0;
+    }
 }
