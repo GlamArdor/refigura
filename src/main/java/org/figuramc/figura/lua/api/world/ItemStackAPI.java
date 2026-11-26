@@ -68,12 +68,28 @@ public class ItemStackAPI {
     private LuaTable tag() {
         LuaTable result = tag;
         if (result == null) {
-            LuaTable converted = itemStack.getComponents() != DataComponentMap.EMPTY ? (LuaTable) NbtToLua.convert(NbtToLua.convertToNbt(itemStack.getComponents())) : new LuaTable();
-            LuaUtils.addLegacyNbtNames(converted, converted);
-            tag = result = new ReadOnlyLuaTable(converted);
+            // the same item with the same components gives the same read-only table: scripts reading item.tag every
+            // frame converted the components to NBT and to Lua each time (a few % of all script time in a crowd)
+            TagCacheKey key = new TagCacheKey(itemStack.getItem(), itemStack.getComponentsPatch());
+            result = TAG_CACHE.get(key);
+            if (result == null) {
+                LuaTable converted = itemStack.getComponents() != DataComponentMap.EMPTY ? (LuaTable) NbtToLua.convert(NbtToLua.convertToNbt(itemStack.getComponents())) : new LuaTable();
+                LuaUtils.addLegacyNbtNames(converted, converted);
+                result = new ReadOnlyLuaTable(converted);
+                if (TAG_CACHE.size() >= 1024)
+                    TAG_CACHE.clear();
+                TAG_CACHE.put(key, result);
+            }
+            tag = result;
         }
         return result;
     }
+
+    private record TagCacheKey(net.minecraft.world.item.Item item, net.minecraft.core.component.DataComponentPatch patch) {
+    }
+
+    /** Converted tags by item and component changes; read-only all the way down, so scripts can share them. */
+    private static final java.util.Map<TagCacheKey, LuaTable> TAG_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
     @LuaWhitelist
     @LuaMethodDoc("itemstack.get_id")

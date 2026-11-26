@@ -19,4 +19,7 @@ public class ReadOnlyLuaTable extends LuaTable {
     public void rawset(int key, LuaValue value) { error("table is read-only"); }
     public void rawset(LuaValue key, LuaValue value) { error("table is read-only"); }
     public LuaValue remove(int pos) { return error("table is read-only"); }
+    // table.sort swaps the array part directly; item tags are shared between scripts (ItemStackAPI), so no sorting either
+    public void insert(int pos, LuaValue value) { error("table is read-only"); }
+    public void sort(LuaValue comparator) { error("table is read-only"); }
 }

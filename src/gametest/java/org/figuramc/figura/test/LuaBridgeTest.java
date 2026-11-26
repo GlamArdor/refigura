@@ -54,6 +54,28 @@ final class LuaBridgeTest {
             local function make() return {normals = 1, pos = 2} end
             local function read(t) return t.normals + t.pos end
             check("table keys across functions", read(make()) == 3)
+            -- 1.4.9 typed vec3 paths: the same results and errors as the generic wrapper
+            local a, b = vec(1, 2, 3), vec(4, 5, 6)
+            check("fast dot", a:dot(b) == 32)
+            check("fast cross", a:crossed(b) == vec(-3, 6, -3) and a == vec(1, 2, 3))
+            local c = a:copy() c:cross(b)
+            check("fast cross in place", c == vec(-3, 6, -3))
+            check("fast normalized", math.abs(b:normalized():length() - 1) < 1e-9 and b.x == 4)
+            check("fast lengthSquared", a:lengthSquared() == 14)
+            local d = a:copy() d:add(b) d:sub(vec(1, 1, 1)) d:mul(vec(2, 2, 2))
+            check("fast add/sub/mul", d == vec(8, 12, 16) and a.x == 1)
+            check("add with numbers", a:copy():add(1, 2, 3) == vec(2, 4, 6))
+            check("number operators", (2 + a) == vec(3, 4, 5) and (a - 1) == vec(0, 1, 2) and (a * b) == vec(4, 10, 18) and (b / a).x == 4 and (2 * a).y == 4)
+            check("unary minus", -a == vec(-1, -2, -3))
+            check("bad operand", not pcall(function() return a + "x" end) and not pcall(function() return a + {} end))
+            check("vec3 with vec2", not pcall(function() return a:dot(vec(1, 2)) end))
+            check("dot without argument", not pcall(function() return a:dot() end))
+            check("results are vectors", type(a + b) == "Vector3" and type(a:normalized()) == "Vector3")
+            -- 1.4.9 shared item tags stay read-only
+            local item = world.newItem("minecraft:diamond_sword")
+            local t1, t2 = item:getTag(), world.newItem("minecraft:diamond_sword"):getTag()
+            check("item tag shared", t1 == t2)
+            check("item tag read-only", not pcall(function() t1.x = 1 end) and not pcall(function() table.insert(t1, 1) end) and not pcall(function() table.sort(t1) end))
             avatar:store("bridge", "passed")
             """;
 

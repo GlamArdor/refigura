@@ -375,10 +375,26 @@ public class EntityAPI<T extends Entity> {
     @LuaMethodDoc("entity.get_nbt")
     public LuaTable getNbt() {
         checkEntity();
-        TagValueOutput tag = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, WorldAPI.getCurrentWorld().registryAccess());
-        entity.saveWithoutId(tag);
-        return (LuaTable) NbtToLua.convert(tag.buildResult());
+        // saving an entity is the expensive part, and scripts call this every frame: once per entity and game tick,
+        // each caller still gets its own table
+        long time = entity.level().getGameTime();
+        Object[] cached = NBT_CACHE.get(entity);
+        net.minecraft.nbt.CompoundTag nbt;
+        if (cached != null && (Long) cached[0] == time) {
+            nbt = (net.minecraft.nbt.CompoundTag) cached[1];
+        } else {
+            TagValueOutput tag = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, WorldAPI.getCurrentWorld().registryAccess());
+            entity.saveWithoutId(tag);
+            nbt = tag.buildResult();
+            if (NBT_CACHE.size() >= 256)
+                NBT_CACHE.clear();
+            NBT_CACHE.put(entity, new Object[]{time, nbt});
+        }
+        return (LuaTable) NbtToLua.convert(nbt);
     }
+
+    /** Entity NBT by entity: {game time, tag}; read only by NbtToLua, so shared within a tick. */
+    private static final java.util.Map<Entity, Object[]> NBT_CACHE = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     @LuaWhitelist
     @LuaMethodDoc("entity.is_on_fire")

@@ -105,6 +105,9 @@ public class LuaTypeManager {
             }
         }
 
+        if (clazz == org.figuramc.figura.math.vector.FiguraVec3.class)
+            VecFastPaths.install(metatable, indexTable);
+
         metatables.put(clazz, metatable);
     }
 
