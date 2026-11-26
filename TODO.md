@@ -14,6 +14,12 @@ mode 7 = 1.4 bridge on, 4 = off; string pool, metatable cache and instruction co
   that need world light), instead of a matrix copy and multiply per part per frame.
 - Test data: the 24-avatar cache in ContikRP 1.21.8 was cleared by Figura 1.21.8 (26.11, 05:27). Keep a copy of
   the test avatars inside the repo (or build/), so the crowd test no longer depends on that cache.
+- Worker count: now logical cores / 2, at least 2, at most 6 (AvatarJobs.threads), fixed at start. Add a setting in
+  Performance (Auto / 1..N, applied live through setThreads) and make Auto account for the game's own load: the
+  chunk builder threads (Sodium) and Voxy compete for the same cores. Check on a hybrid CPU (P/E cores) that the
+  heaviest avatar does not land on an E-core every frame (e.g. dispatch it first, it already is) and on 4-thread
+  machines that 2 workers do not starve chunk building. The crowd A/B "+ 10 workers" mode gave nothing on this
+  machine, so more threads is not the goal; no thread per avatar (24 avatars would oversubscribe the CPU).
 - Start the heaviest avatars' jobs before the entity pass (right after extraction), if that can be done safely.
 - Typed fast paths for the hottest vector methods (dot, length, normalized, operators) without the Object[] and
   boxing: a LuaFunction per method that checks the userdata types and calls the Java method directly.
