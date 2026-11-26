@@ -76,3 +76,14 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   Not done, measured as not worth it: the cape layer still waits ~0.2 ms per frame for its avatar's job (cape
   parts would have to be drawn inside the job); the pivots-only pass on the game thread (~0.5 ms for ~300 pivot
   path parts in the crowd) cannot leave the game thread while the layers read the pivots right after it.
+- 1.5.4: lighter customization stack push (only what entries are read for, no identity multiplications): +1%.
+- 1.5.5: capes of avatars on workers drawn by their own job (the cape waited for the job: 0.48 ms/frame of the
+  game thread on Vulkan; entity pass 1.19 -> 0.64 ms, the wait moves to the end of the pass, +3%); short Java
+  strings handed to Lua pooled (table lookups by part names compared bytes): +2% on physBone avatars.
+- 1.5.6: avatars built on several loader threads (heavy crowd 6.3 -> 3.9 s); vertex batches instead of lambdas with
+  matrix copies (same picture, no measurable fps change, less garbage).
+- Vulkan, compare/ harness (only Fabric API and the jar, same crowd): NoFigura 0.1.6.13 111 fps, this fork 1.5.3
+  319, 1.5.6 319; heavy crowd NoFigura 59, 1.5.3 228, 1.5.6 232. On Vulkan the game thread now waits for the
+  workers (all 6 busy): what is left is the avatars' own work, mostly their Lua (physBone ~half of a heavy job).
+  Measured and dropped: more worker threads (6 physical cores: 8 or 10 gave nothing), a smaller pivot pass (the
+  game thread would only wait longer).
