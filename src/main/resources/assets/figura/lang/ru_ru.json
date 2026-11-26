@@ -11,6 +11,8 @@
     "figura.config.crowd_distance.tooltip": "Аватары дальше этого числа блоков не показываются",
     "figura.config.crowd_max_avatars": "Максимум аватаров",
     "figura.config.crowd_max_avatars.tooltip": "Показывается не больше стольких чужих аватаров, ближние в приоритете",
+    "figura.config.avatar_threads": "Потоки аватаров",
+    "figura.config.avatar_threads.tooltip": "Сколько потоков процессора рисуют чужие аватары. 0: подбирается по процессору (по одному на физическое ядро, от 2 до 6). Применяется сразу",
     "figura.config.crowd_target_fps": "Целевой FPS",
     "figura.config.crowd_target_fps.tooltip": "К какому FPS стремится подстройка",
     "figura.config.server_tls": "Защищённое соединение",

@@ -82,10 +82,82 @@ public final class AvatarJobs {
         return ((java.util.concurrent.ThreadPoolExecutor) POOL).getMaximumPoolSize();
     }
 
-    static int threads() {
-        // about one per physical core, leaving room for the game thread and the chunk builders
-        int logical = Runtime.getRuntime().availableProcessors();
+    public static int threads() {
+        return autoThreads(Runtime.getRuntime().availableProcessors());
+    }
+
+    /**
+     * Workers for a processor with this many logical cores: one per physical core (logical / 2 with
+     * hyper-threading), at least 2, at most 6; the other half of the logical cores is left to the game thread and
+     * the chunk builders (Sodium, Voxy). Crowd test, 24 avatars, cores limited by affinity: 4 logical cores
+     * 1 worker 91 fps, 2 120, 3 128; 8 cores 3 workers 149, 4 168; 12 cores 5 177, 6 175-183 (10 gave nothing).
+     */
+    public static int autoThreads(int logical) {
         return Math.max(2, Math.min(6, logical / 2));
+    }
+
+    private static int appliedSetting = -1;
+
+    /** How many of the most expensive avatars are moved to the front of the entity pass. */
+    private static final int HEAVY_FIRST = 4;
+    /** From this cost (ms per frame) of the most expensive avatar on, the heaviest ones go first. */
+    public static double heavyMillis = 0;
+    /** Switch for the crowd A/B. */
+    public static boolean heavyFirst = true;
+
+    /**
+     * Moves the entities of the most expensive avatars (by last second's cost) to the front of the entity pass, so
+     * their worker jobs start first instead of wherever the entity list put them, and the game thread no longer
+     * waits for a heavy avatar dispatched late. The entity order is arbitrary anyway (the level's entity list).
+     */
+    public static void heaviestFirst(List<net.minecraft.client.renderer.entity.state.EntityRenderState> states) {
+        if (!heavyFirst || !Configs.PARALLEL_AVATARS.value || states.size() < 2)
+            return;
+        List<CrowdControl.Cost> costs = CrowdControl.costs();
+        // only when one avatar is heavy enough to be waited for: with short jobs (24 avatars of 0.7 ms or less)
+        // the order gave nothing and the reordering itself cost as much as it saved
+        if (costs.isEmpty() || costs.get(0).millisPerFrame() < heavyMillis)
+            return;
+        java.util.Map<java.util.UUID, Integer> rank = new java.util.HashMap<>();
+        for (int i = 0; i < costs.size() && rank.size() < HEAVY_FIRST; i++)
+            rank.put(costs.get(i).owner(), i);
+        net.minecraft.client.renderer.entity.state.EntityRenderState[] front = new net.minecraft.client.renderer.entity.state.EntityRenderState[HEAVY_FIRST];
+        int found = 0;
+        for (net.minecraft.client.renderer.entity.state.EntityRenderState state : states) {
+            Avatar avatar = AvatarManager.getAvatar(state);
+            Integer r = avatar == null || avatar.owner == null ? null : rank.get(avatar.owner);
+            if (r != null && front[r] == null) {
+                front[r] = state;
+                found++;
+            }
+        }
+        if (found == 0)
+            return;
+        List<net.minecraft.client.renderer.entity.state.EntityRenderState> ordered = new ArrayList<>(states.size());
+        for (net.minecraft.client.renderer.entity.state.EntityRenderState state : front)
+            if (state != null)
+                ordered.add(state);
+        for (net.minecraft.client.renderer.entity.state.EntityRenderState state : states)
+            if (!containsRef(front, state))
+                ordered.add(state);
+        states.clear();
+        states.addAll(ordered);
+    }
+
+    private static boolean containsRef(Object[] array, Object value) {
+        for (Object o : array)
+            if (o == value)
+                return true;
+        return false;
+    }
+
+    /** Follows the "avatar threads" setting (0 = auto), checked once a frame. */
+    private static void applyThreadSetting() {
+        int setting = Configs.AVATAR_THREADS.value;
+        if (setting == appliedSetting)
+            return;
+        appliedSetting = setting;
+        setThreads(setting <= 0 ? threads() : Math.min(setting, 32));
     }
 
     private record Job(Avatar avatar, OrderedSubmitNodeCollector collector, RecordingBufferSource recorder, Future<?> future, long[] nanos, Throwable[] error) {
@@ -112,6 +184,7 @@ public final class AvatarJobs {
 
     public static void beginWorldPass() {
         mainThread = Thread.currentThread();
+        applyThreadSetting();
         passStart = System.nanoTime();
         // recorders free again once vanilla has copied their geometry; a frame that never got drawn lets them go too
         for (java.util.Iterator<Object[]> it = IN_FLIGHT.iterator(); it.hasNext(); ) {

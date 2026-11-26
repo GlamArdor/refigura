@@ -318,10 +318,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (thisPassedPredicate) {
             // recalculate world matrices
             FiguraMod.popPushProfiler("worldMatrices");
-            if (allowMatrixUpdate || shouldRenderPivots > 0) {
-                FiguraMat4 mat = partToWorldMatrices(custom);
-                part.savedPartToWorldMat.set(mat);
-            }
+            if (allowMatrixUpdate || shouldRenderPivots > 0)
+                partToWorldMatrices(custom, part.savedPartToWorldMat);
 
             // recalculate light
             FiguraMod.popPushProfiler("calculateLight");
@@ -545,16 +543,22 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected FiguraMat4 partToWorldMatrices(PartCustomization cust) {
-        FiguraMat4 customizePeek = customizationStack.peek().positionMatrix.copy();
+        FiguraMat4 result = FiguraMat4.of();
+        partToWorldMatrices(cust, result);
+        return result;
+    }
+
+    // the same, written into the part's own matrix: two new matrices per part per frame were most of the garbage
+    private final FiguraMat4 pivotTranslation = FiguraMat4.of();
+
+    protected void partToWorldMatrices(PartCustomization cust, FiguraMat4 out) {
+        out.set(customizationStack.peek().positionMatrix);
         // Translate by the inverse matrix of the camera position, as of 1.20.5 it is no longer dependent on camera rot.
-        customizePeek.multiply(CAMERA_POS_TO_WORLD_MATRIX);
-        FiguraVec3 piv = cust.getPivot();
-
-        FiguraMat4 translation = FiguraMat4.of();
-        translation.translate(piv);
-        customizePeek.rightMultiply(translation);
-
-        return customizePeek;
+        out.multiply(CAMERA_POS_TO_WORLD_MATRIX);
+        FiguraMat4 translation = pivotTranslation;
+        translation.resetIdentity();
+        translation.translate(cust.getPivot());
+        out.rightMultiply(translation);
     }
 
     protected void calculatePartMatrices(FiguraModelPart part) {
@@ -585,12 +589,11 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         // render extras
         if (thisPassedPredicate) {
-            // part to world matrices (left to the worker's full pass in a pivots-only pass)
+            // part to world matrices (left to the worker's full pass in a pivots-only pass; with lazy world
+            // matrices only for avatars whose scripts read them, see Avatar.readsWorldMatrices)
             FiguraMod.popPushProfiler("worldMatrices");
-            if (!pivotsOnly) {
-                FiguraMat4 mat = partToWorldMatrices(custom);
-                part.savedPartToWorldMat.set(mat);
-            }
+            if (!pivotsOnly && (allowMatrixUpdate || !lazyWorldMatrices))
+                partToWorldMatrices(custom, part.savedPartToWorldMat);
 
             // pivot parts
             if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving) {

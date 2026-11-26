@@ -10,3 +10,4 @@ tools/javap-cache.json
 tools/*.pickle
 libs/compile/
 testdata/
+testdata-heavy/

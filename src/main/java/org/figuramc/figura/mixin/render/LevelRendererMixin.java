@@ -43,6 +43,7 @@ public abstract class LevelRendererMixin {
     @Inject(method = "submitEntities", at = @At("HEAD"))
     private void figura$beginWorldPass(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector collector, CallbackInfo ci) {
         org.figuramc.figura.avatar.AvatarJobs.beginWorldPass();
+        org.figuramc.figura.avatar.AvatarJobs.heaviestFirst(levelRenderState.entityRenderStates);
     }
 
     @Inject(method = "submitFeatures", at = @At("HEAD"))

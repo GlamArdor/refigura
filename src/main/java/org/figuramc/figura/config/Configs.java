@@ -78,7 +78,9 @@ public class Configs {
     public static final ConfigType.PositiveIntConfig
             CROWD_DISTANCE = new ConfigType.PositiveIntConfig("crowd_distance", PERFORMANCE, 64),
             CROWD_MAX_AVATARS = new ConfigType.PositiveIntConfig("crowd_max_avatars", PERFORMANCE, 32),
-            CROWD_TARGET_FPS = new ConfigType.PositiveIntConfig("crowd_target_fps", PERFORMANCE, 60);
+            CROWD_TARGET_FPS = new ConfigType.PositiveIntConfig("crowd_target_fps", PERFORMANCE, 60),
+            // 0: chosen from the processor (AvatarJobs.autoThreads); applied at the next frame
+            AVATAR_THREADS = new ConfigType.PositiveIntConfig("avatar_threads", PERFORMANCE, 0);
     public static final ConfigType.KeybindConfig
             BLOCK_TARGET_BUTTON = new ConfigType.KeybindConfig("block_target_button", PERFORMANCE, "key.keyboard.unknown"),
             RELOAD_TARGET_BUTTON = new ConfigType.KeybindConfig("reload_target_button", PERFORMANCE, "key.keyboard.unknown"),

@@ -305,17 +305,24 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
+				if (System.getProperty("figuratest.heavyms") != null)
+					org.figuramc.figura.avatar.AvatarJobs.heavyMillis = Double.parseDouble(System.getProperty("figuratest.heavyms"));
+				log.info("  processors " + Runtime.getRuntime().availableProcessors() + ", auto worker threads " + org.figuramc.figura.avatar.AvatarJobs.threads()
+						+ ", measured with " + Integer.getInteger("figuratest.threads", org.figuramc.figura.avatar.AvatarJobs.threads()));
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				// -Pfiguratest.modes=3,4,6 measures only those (quicker: modes from 3 on need no avatar reloads)
 				java.util.List<Integer> chosen = new java.util.ArrayList<>();
-				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,5,6").split(","))
+				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,5,6").split(","))
 					chosen.add(Integer.parseInt(m.trim()));
 				for (int round = 0; round < rounds; round++) {
-					for (int mode = 0; mode < modes.length; mode++) {
-						if (!chosen.contains(mode))
-							continue;
+					// in the order given, reversed every other round: a mode measured right after a light one (no
+					// avatars) ran faster on this machine (boost clocks), so each mode gets each position equally
+					java.util.List<Integer> order = new java.util.ArrayList<>(chosen);
+					if (round % 2 == 1)
+						java.util.Collections.reverse(order);
+					for (int mode : order) {
 						int m = mode;
 						ctx.runOnClient(mc -> {
 							org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = m >= 1;
@@ -326,9 +333,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							// 1.4.0: direct method calls, typed results, vector components (mode 5 builds on it too)
 							org.figuramc.figura.lua.LuaTypeManager.fastBridge = m == 5 || m >= 7;
 							// 1.4.7: part world matrices only for scripts that read them
-							org.figuramc.figura.model.rendering.FiguraRenderer.lazyWorldMatrices = m == 5 || m == 8;
+							org.figuramc.figura.model.rendering.FiguraRenderer.lazyWorldMatrices = m == 5 || m >= 8;
+							// 1.5.0: the most expensive avatars' entities first in the entity pass
+							org.figuramc.figura.avatar.AvatarJobs.heavyFirst = (m == 5 || m >= 9) && !Boolean.getBoolean("figuratest.noheavy");
 							// the same 24 players with their vanilla skins: what the game costs without Figura
-							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : 6);
+							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : Integer.getInteger("figuratest.threads", org.figuramc.figura.avatar.AvatarJobs.threads()));
 							AvatarManager.panic = m == 6;
 						});
 						ctx.waitTicks(5);
@@ -376,9 +385,10 @@ public final class FiguraGameTest implements FabricClientGameTest {
 						+ ", written one by one: " + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.REPLAYED_VERTICES.sum());
 				ctx.runOnClient(mc -> {
 					AvatarManager.panic = false;
-					org.figuramc.figura.avatar.AvatarJobs.setThreads(6);
+					org.figuramc.figura.avatar.AvatarJobs.setThreads(org.figuramc.figura.avatar.AvatarJobs.threads());
 					org.figuramc.figura.lua.LuaTypeManager.fastBridge = true;
 					org.figuramc.figura.model.rendering.FiguraRenderer.lazyWorldMatrices = true;
+					org.figuramc.figura.avatar.AvatarJobs.heavyFirst = true;
 				});
 				// compiled scripts are new classes that the JVM compiles only after enough calls: once more after a minute
 				// (-Pfiguratest.warmup=0 skips it)

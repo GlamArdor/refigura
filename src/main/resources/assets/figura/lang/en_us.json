@@ -1864,6 +1864,8 @@
     "figura.config.crowd_distance.tooltip": "Avatars farther than this many blocks are not shown",
     "figura.config.crowd_max_avatars": "Max Avatars",
     "figura.config.crowd_max_avatars.tooltip": "At most this many avatars of other players are shown, nearest first",
+    "figura.config.avatar_threads": "Avatar Threads",
+    "figura.config.avatar_threads.tooltip": "CPU threads drawing other players' avatars. 0: chosen from the processor (one per physical core, 2 to 6). Applied right away",
     "figura.config.crowd_target_fps": "Target FPS",
     "figura.config.crowd_target_fps.tooltip": "The frame rate the adaptive mode aims for",
     "figura.config.server_tls": "Secure Connection",
