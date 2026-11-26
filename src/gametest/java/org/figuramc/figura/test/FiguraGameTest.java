@@ -38,6 +38,17 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			sp.getServer().runCommand("time set noon");
 			sp.getServer().runCommand("gamerule doDaylightCycle false");
 			sp.getServer().runCommand("tp @a 0.5 -60 0.5 0 0");
+			// -Pfiguratest.size=1920x1080: the window at a real resolution instead of the test's small one
+			String size = System.getProperty("figuratest.size");
+			if (size != null) {
+				String[] wh = size.split("x");
+				// opened at that size (--width/--height); resize only if the launcher did not
+				if (ctx.computeOnClient(mc -> mc.getWindow().getWidth() != Integer.parseInt(wh[0]) || mc.getWindow().getHeight() != Integer.parseInt(wh[1]))) {
+					ctx.runOnClient(mc -> mc.getWindow().setWindowed(Integer.parseInt(wh[0]), Integer.parseInt(wh[1])));
+					ctx.waitTicks(20);
+				}
+				log.info("framebuffer " + ctx.computeOnClient(mc -> mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight()));
+			}
 			// measure real work: no frame cap, no vsync, no slowdown for an unfocused window
 			ctx.runOnClient(mc -> {
 				mc.options.framerateLimit().set(260);

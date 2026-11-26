@@ -101,6 +101,12 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
 	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
 	if (findProperty("figuratest.rounds")) systemProperty "figuratest.rounds", findProperty("figuratest.rounds")
+	// -Pfiguratest.size=WxH: the window opens at that size (resizing it later loses the Vulkan device in 26.3)
+	if (findProperty("figuratest.size")) {
+		def wh = findProperty("figuratest.size").split("x")
+		args "--width", wh[0], "--height", wh[1]
+		systemProperty "figuratest.size", findProperty("figuratest.size")
+	}
 	if (findProperty("figuratest.modes")) systemProperty "figuratest.modes", findProperty("figuratest.modes")
 	if (findProperty("figuratest.warmup") != null) systemProperty "figuratest.warmup", findProperty("figuratest.warmup") == "0" ? "false" : "true"
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
