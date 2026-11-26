@@ -7,6 +7,19 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
   account in the test; the offline side (Paper 26.3 + FiguraShareBridge, two clients) passed in 1.5.10.
 - Simple Voice Chat groups (StaticSound) are registered since 1.5.9 but were not tried with a real group.
 
+Frame rate, from the JFR of the heavy crowd on Vulkan after 1.5.12 (frame 5.0 ms: game thread 3.3 ms busy, 1.4 ms
+waiting for workers; workers: Lua ~45%, part matrices and the customization stack ~20%, vertices ~15%):
+- Distance LOD for scripts: past ~24 blocks RENDER, POST_RENDER and part functions every other frame, past ~48 every
+  fourth, by itself and not only under the adaptive budget. Needs the thin check of AdaptiveCrowdTest to read
+  real script motion first (it read 0 for every avatar: look at what the physBone avatars actually write).
+- Native helpers for the libraries in most avatars (GSAnimBlend, EZAnims, physBone, SquAPI): the same functions in
+  Java, swapped in when a script file is byte-for-byte a known version. physBone midRender is half of a heavy job.
+- Parts whose matrices did not change since the last frame (no animation, no script, same pose): keep their
+  encoded vertices in model space and only transform them; most of a model is static between frames.
+- Game thread with a light crowd (2.9 of 3.6 ms per frame): the pivots-only pass and the own avatar's matrix pass
+  (customization stack push ~5%), vanilla's CustomFeatureRenderer.buildGroup for many small avatar submits (~3%),
+  tick events (executeAll ~2%).
+
 How to measure: `tools/testdata.sh` (and `tools/testdata.sh heavy`) fill the test crowds; `tools/bench.sh <commit>
 <mode> [gl|vulkan] [testdata|testdata-heavy]` measures any version on them, alone and steady. Do not compare a mode
 measured right after the no-avatar mode (6) with one that is not: it runs 10-15% faster (boost clocks); the crowd
@@ -120,3 +133,8 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   - Checked, no change needed: shaders on Vulkan (Iris 1.12, MakeUp UltraFast and Complementary Reimagined, crowd
     and own avatar drawn whole); adaptive crowd control (thins then hides, never within 8 blocks, at most 2 state
     changes per avatar, all back within 6 s on an easy target).
+- 1.5.13: compiled Lua for avatars with GSAnimBlend, EZAnims, JimmyAnims, KattArmor, SquAPI: the 1.5.7 rule took any
+  error(msg, 2) for reading the call stack (7159 such calls in the player's avatars, argument checks) and interpreted
+  two thirds of the test crowd; only debug.traceback/getinfo/getlocal and error('', level) (Molang) count now.
+  Test crowd: 8 -> 24 of 24 compiled; heavy crowd on Vulkan 191 -> 208 fps (slowest job 1.31 -> 0.99 ms); MineTest
+  over 519 recovered avatars: nothing fails only with the fork.

@@ -501,12 +501,15 @@ public class FiguraLuaRuntime {
 
     /**
      * Compiled functions keep no frames in LuaJ's debug call stack, so anything that looks at it sees other
-     * frames than in the interpreter: error(msg, level) with a level above 1 names the wrong caller (the Molang
-     * helper for keyframes reads the animation name from it), debug.traceback and getinfo walk it. Avatars doing
-     * that are interpreted.
+     * frames than in the interpreter: error(msg, level) with a level above 1 names the wrong caller, debug.traceback
+     * and getinfo walk it. Avatars that read it are interpreted: debug.traceback/getinfo/getlocal, and error with an
+     * empty message and a level, whose only content is the caller's place (the Molang helper for keyframes catches
+     * error('', 4) and reads the animation name from it). error("text", 2) as libraries use it to blame the caller
+     * of a bad argument only changes the place in the message: until 1.5.12 it made every avatar with GSAnimBlend,
+     * EZAnims, JimmyAnims, KattArmor or SquAPI interpreted (two thirds of the test crowd).
      */
     private static final java.util.regex.Pattern CALL_STACK_USE = java.util.regex.Pattern.compile(
-            "\\berror\\s*\\((?:[^()]|\\([^()]*\\))*,\\s*[2-9]\\s*\\)|\\bdebug\\s*\\.\\s*(?:traceback|getinfo|getlocal)\\b");
+            "\\berror\\s*\\(\\s*(?:''|\"\")\\s*,\\s*[2-9]\\s*\\)|\\bdebug\\s*\\.\\s*(?:traceback|getinfo|getlocal)\\b");
 
     static boolean readsCallStack(Map<String, String> scripts) {
         for (String source : scripts.values())
