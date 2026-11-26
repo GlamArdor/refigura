@@ -670,7 +670,13 @@ public class Avatar {
     private boolean matricesDeferred;
 
     /** The worker part: part matrices (when left for the worker), RENDER, the model with its part callbacks, POST_RENDER. */
+    /** Time spent in drawOnWorker by part (ns, summed): matrices, RENDER event, model, POST_RENDER event, encoding. */
+    public final long[] workerPhaseNanos = new long[5];
+    /** Calls of part render functions (preRender, midRender, postRender) and the time in them, for tests. */
+    public long partFunctionNanos, partFunctionCalls;
+
     public void drawOnWorker(FiguraBufferSource bufferSource, float delta, FiguraMat4 poseMatrix) {
+        long t0 = System.nanoTime();
         if (matricesDeferred && renderer != null) {
             matricesDeferred = false;
             // the same as updateMatrices: prepareWorkerDraw already read the vanilla model and the pose
@@ -685,13 +691,21 @@ public class Avatar {
                 renderer.currentFilterScheme = filter;
             }
         }
+        long t1 = System.nanoTime();
         renderEvent(delta, poseMatrix);
+        long t2 = System.nanoTime();
         FiguraRenderer r = renderer;
         if (r != null && loaded) {
             r.bufferSource = bufferSource;
             render();
         }
+        long t3 = System.nanoTime();
         postRenderEvent(delta, poseMatrix);
+        long t4 = System.nanoTime();
+        workerPhaseNanos[0] += t1 - t0;
+        workerPhaseNanos[1] += t2 - t1;
+        workerPhaseNanos[2] += t3 - t2;
+        workerPhaseNanos[3] += t4 - t3;
     }
 
     /** Whether a world pass would draw anything; most avatars have no world-parented parts at all. */
@@ -1161,8 +1175,12 @@ public class Avatar {
 
         int animationsLimit = permissions.get(Permissions.BB_ANIMATIONS);
         int limit = animationsLimit;
-        for (Animation animation : animations.values())
+        playedAnimations.clear();
+        for (Animation animation : animations.values()) {
+            if (animation.playState != Animation.PlayState.STOPPED)
+                playedAnimations.add(animation);
             limit = AnimationPlayer.tick(animation, limit);
+        }
         animationComplexity = animationsLimit - limit;
 
         if (limit <= 0) {
@@ -1172,10 +1190,19 @@ public class Avatar {
         }
     }
 
+    // the animations applyAnimations played this frame: only their parts have anything to clear
+    private final List<Animation> playedAnimations = new ArrayList<>();
+
     public void clearAnimations() {
         if (!loaded || scriptError)
             return;
 
+        if (org.figuramc.figura.model.rendering.RenderShortcuts.on) {
+            for (Animation animation : playedAnimations)
+                AnimationPlayer.clear(animation);
+            playedAnimations.clear();
+            return;
+        }
         for (Animation animation : animations.values())
             AnimationPlayer.clear(animation);
     }

@@ -3,12 +3,13 @@
 Work list for the fork, taken from the top. Done items move to the bottom with the version.
 
 ## Next
-After 1.3.0 the game thread waits ~1.5 ms per frame for the slowest worker job: the heaviest avatar (Даника,
-~4.4 ms on one thread) now sets the frame time with 24 avatars in view, not the game thread.
-- Split one heavy avatar's work across threads (e.g. matrices and vertex encoding of separate model files),
-  or start the heaviest jobs first in the pass.
-- Pivots-only matrix pass on the game thread (~0.3 ms): allocates a PartCustomization per part.
-- VanillaModelData.update and texture upload checks in prepareWorkerDraw (~0.2 ms).
+After 1.3.1 the frame with 24 avatars is bound by the single heaviest avatar: Даника's job (~5 ms on one worker)
+is dispatched first in the pass and the game thread waits ~2 ms for it at the end of submitFeatures. Its time is
+6 part midRender calls of physBoneAPI (~0.7 ms each: vector math over collider faces through the Lua-Java bridge).
+Quick A/B: `-Pfiguratest.only=crowd -Pfiguratest.rounds=2 -Pfiguratest.warmup=0 -Pfiguratest.modes=3,4,6` (~2 min).
+- Lua-Java bridge: Method.invoke per call; generated invokers (or MethodHandles held as constants) for
+  FiguraVec3/FiguraMat4 methods and operators; fewer FiguraVec3 allocations for operator results.
+- Start the heaviest avatars' jobs before the entity pass (right after extraction), if that can be done safely.
 - Live checks the dev client cannot do: shaders (cutout instead of translucent for opaque textures goes to a
   different Iris program), real Simple Voice Chat, Emotecraft on ExtraBone avatars.
 
@@ -33,3 +34,9 @@ After 1.3.0 the game thread waits ~1.5 ms per frame for the slowest worker job: 
   per frame; own textures without half-transparent pixels drawn as cutout (no sorting); one custom geometry
   submit per render type, grouped while recording. Crowd A/B, 24 avatars: 67 -> 81 fps, entity pass 9.1 -> 7.6 ms
   (of it 1.5 ms waiting for the slowest worker).
+- 1.3.1: Blockbench animations cleared only for the animations played that frame (the clear walked every
+  animation of every avatar each frame, ~2.3 ms of game thread); worker jobs collected at the end of
+  LevelRenderer.submitFeatures instead of right after the entities; a finished job wakes the game thread (timed
+  waits overslept by up to a millisecond on Windows, also inside awaitJob during the pass). Crowd A/B, 24 avatars:
+  OpenGL 65 -> 96 fps (no avatars 683), Vulkan 80 -> 122 fps (no avatars 1186). Entity Culling (checked in the
+  game test with -Pfiguratest.culling, -Pfiguratest.only=culling) leaves avatars behind a wall undrawn: 0 of 24.

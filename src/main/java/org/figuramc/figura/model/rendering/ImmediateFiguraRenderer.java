@@ -277,7 +277,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // pre render function
         if (part.preRender != null) {
             FiguraMod.popPushProfiler("preRenderFunction");
+            long callStart = System.nanoTime();
             avatar.run(part.preRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
+            avatar.partFunctionNanos += System.nanoTime() - callStart;
+            avatar.partFunctionCalls++;
         }
 
         // recalculate stuff
@@ -339,7 +342,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // mid render function
         if (part.midRender != null) {
             FiguraMod.popPushProfiler("midRenderFunction");
+            long callStart = System.nanoTime();
             avatar.run(part.midRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
+            avatar.partFunctionNanos += System.nanoTime() - callStart;
+            avatar.partFunctionCalls++;
         }
 
         // render this
@@ -414,7 +420,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // post render function
         if (part.postRender != null) {
             FiguraMod.popPushProfiler("postRenderFunction");
+            long callStart = System.nanoTime();
             avatar.run(part.postRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
+            avatar.partFunctionNanos += System.nanoTime() - callStart;
+            avatar.partFunctionCalls++;
         }
 
         // pop

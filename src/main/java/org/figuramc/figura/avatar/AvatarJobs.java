@@ -64,7 +64,24 @@ public final class AvatarJobs {
     private AvatarJobs() {
     }
 
-    private static int threads() {
+    /** Changes the number of worker threads (the crowd test compares counts in one run). */
+    public static void setThreads(int count) {
+        java.util.concurrent.ThreadPoolExecutor pool = (java.util.concurrent.ThreadPoolExecutor) POOL;
+        count = Math.max(1, count);
+        if (count > pool.getMaximumPoolSize()) {
+            pool.setMaximumPoolSize(count);
+            pool.setCorePoolSize(count);
+        } else {
+            pool.setCorePoolSize(count);
+            pool.setMaximumPoolSize(count);
+        }
+    }
+
+    public static int threadCount() {
+        return ((java.util.concurrent.ThreadPoolExecutor) POOL).getMaximumPoolSize();
+    }
+
+    static int threads() {
         // about one per physical core, leaving room for the game thread and the chunk builders
         int logical = Runtime.getRuntime().availableProcessors();
         return Math.max(2, Math.min(6, logical / 2));
@@ -119,14 +136,46 @@ public final class AvatarJobs {
         inWorldPass = true;
     }
 
-    /** Waits for every avatar drawn in this pass and submits what they recorded. */
+    /**
+     * Sums over passes, for tests: game thread at the end of the pass, and for the job that ended last its
+     * dispatch, queueing, run time and end (all from the pass start, ns); [5] counts the passes.
+     */
+    public static final long[] TIMELINE = new long[6];
+
+    // inside LevelRenderer.submitFeatures: the jobs are collected at its end, not right after the entities
+    private static boolean inFeatures, finishDeferred;
+
+    public static void beginFeatures() {
+        inFeatures = true;
+    }
+
+    /**
+     * End of the entities. Inside submitFeatures the jobs are left running while the game thread submits block
+     * entities, particles and the rest, and collected in {@link #endFeatures}: the avatars drawn last otherwise
+     * keep the game thread waiting. Elsewhere (a shadow pass, say) they are collected right here.
+     */
     public static void endWorldPass() {
         inWorldPass = false;
+        if (inFeatures && org.figuramc.figura.model.rendering.RenderShortcuts.on) {
+            entityPassNanos += System.nanoTime() - passStart;
+            entityPasses++;
+            finishDeferred = true;
+            return;
+        }
         try {
             finishPass();
         } finally {
             entityPassNanos += System.nanoTime() - passStart;
             entityPasses++;
+        }
+    }
+
+    /** End of LevelRenderer.submitFeatures: waits for the jobs left running by endWorldPass and submits them. */
+    public static void endFeatures() {
+        inFeatures = false;
+        if (finishDeferred) {
+            finishDeferred = false;
+            finishPass();
         }
     }
 
@@ -136,6 +185,17 @@ public final class AvatarJobs {
         long waitStart = System.nanoTime();
         for (Job job : FRAME)
             waitFor(job.future);
+        // the job that ended last: when it was dispatched, how long it queued and ran, against the game thread's arrival
+        Job last = FRAME.get(0);
+        for (Job job : FRAME)
+            if (job.nanos[3] > last.nanos[3])
+                last = job;
+        TIMELINE[0] += waitStart - passStart;
+        TIMELINE[1] += last.nanos[1] - passStart;
+        TIMELINE[2] += last.nanos[2] - last.nanos[1];
+        TIMELINE[3] += last.nanos[0];
+        TIMELINE[4] += last.nanos[3] - passStart;
+        TIMELINE[5]++;
         waitedNanos += System.nanoTime() - waitStart;
         long longest = 0;
         for (Job job : FRAME)
@@ -169,24 +229,35 @@ public final class AvatarJobs {
      * Runs the avatar's draw on a worker. {@code work} gets the buffer to record into; everything that
      * touches shared game state must already have been done by the caller on the game thread.
      */
+    /** Avatars sent to workers so far (tests count avatars drawn per frame with it). */
+    public static long dispatched;
+
     public static void dispatch(Avatar avatar, OrderedSubmitNodeCollector collector, java.util.function.Consumer<RecordingBufferSource> work) {
+        dispatched++;
         RecordingBufferSource recorder = RECORDERS.poll();
         if (recorder == null)
             recorder = new RecordingBufferSource();
         recorder.reset();
-        long[] nanos = new long[1];
+        // run time, then (for the timeline in tests) when dispatched, started and ended
+        long[] nanos = new long[4];
+        nanos[1] = System.nanoTime();
         Throwable[] error = new Throwable[1];
         RecordingBufferSource rec = recorder;
         Future<?> future = POOL.submit(() -> {
             long start = System.nanoTime();
+            nanos[2] = start;
             try {
                 work.accept(rec);
                 // into the buffers' own vertex format here, so the game thread only copies memory
+                long encodeStart = System.nanoTime();
                 rec.encode();
+                avatar.workerPhaseNanos[4] += System.nanoTime() - encodeStart;
             } catch (Throwable t) {
                 error[0] = t;
             } finally {
-                nanos[0] = System.nanoTime() - start;
+                nanos[3] = System.nanoTime();
+                nanos[0] = nanos[3] - start;
+                wakeMain();
             }
         });
         avatar.job = future;
@@ -212,6 +283,8 @@ public final class AvatarJobs {
                     action.accept(avatar);
                 } catch (Throwable t) {
                     error[0] = t;
+                } finally {
+                    wakeMain();
                 }
             });
             avatar.job = future;
@@ -274,6 +347,18 @@ public final class AvatarJobs {
     }
 
     /** On the game thread: waits until {@code future} is done, answering the workers' calls meanwhile. */
+    private static final Runnable WAKE = () -> {
+    };
+
+    /**
+     * A finished job wakes the game thread if it waits in waitFor: a timed wait there sleeps far longer than
+     * asked on Windows (timer resolution), so the game thread would oversleep the end of the job.
+     */
+    private static void wakeMain() {
+        if (org.figuramc.figura.model.rendering.RenderShortcuts.on)
+            MAIN_TASKS.offer(WAKE);
+    }
+
     public static void waitFor(Future<?> future) {
         while (!future.isDone()) {
             Runnable task;
@@ -283,7 +368,7 @@ public final class AvatarJobs {
                 Thread.currentThread().interrupt();
                 return;
             }
-            if (task != null)
+            if (task != null && task != WAKE)
                 service(task);
         }
         runMainTasks();

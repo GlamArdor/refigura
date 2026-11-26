@@ -100,7 +100,7 @@ public class AnimationPlayer {
     }
 
     public static void clear(Animation anim) {
-        FiguraVec3 zero = FiguraVec3.of();
+        FiguraVec3 zero = FiguraVec3.of(), one = FiguraVec3.of(1, 1, 1);
         for (Map.Entry<FiguraModelPart, List<Animation.AnimationChannel>> entry : anim.animationParts) {
             FiguraModelPart part = entry.getKey();
             if (!part.animated)
@@ -108,7 +108,7 @@ public class AnimationPlayer {
 
             part.animPosition(zero, false);
             part.animRotation(zero, false);
-            part.animScale(FiguraVec3.of(1, 1, 1), false);
+            part.animScale(one, false);
             part.lastAnimationPriority = Integer.MIN_VALUE;
             part.animated = false;
             part.animationOverride = 0;

@@ -101,11 +101,25 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	systemProperty "figuratest.source", "C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 1.21.8/figura"
 	systemProperty "figuratest.count", findProperty("figuratest.count") ?: "24"
 	if (findProperty("figuratest.rounds")) systemProperty "figuratest.rounds", findProperty("figuratest.rounds")
+	if (findProperty("figuratest.modes")) systemProperty "figuratest.modes", findProperty("figuratest.modes")
+	if (findProperty("figuratest.warmup") != null) systemProperty "figuratest.warmup", findProperty("figuratest.warmup") == "0" ? "false" : "true"
 	systemProperty "figuratest.backend", "${rootDir}/server/build/libs/figura-backend-1.1.0.jar"
 	if (findProperty("figuratest.only")) systemProperty "figuratest.only", findProperty("figuratest.only")
 	jvmArgs "-Xmx6G"
 	// -Pfiguratest.vulkan: the same test on the Vulkan renderer
 	if (findProperty("figuratest.vulkan")) args "--graphicsBackend", "vulkan"
+	// -Pfiguratest.culling: Entity Culling from the ContikRP 26.3 profile in the run's mods folder (26.x jars need no remapping)
+	doFirst {
+		def mods = file("${rootDir}/build/run/clientGameTest/mods")
+		mods.mkdirs()
+		fileTree(mods) { include "entityculling*.jar" }.each { it.delete() }
+		if (findProperty("figuratest.culling")) {
+			copy {
+				from fileTree("C:/Users/you/AppData/Roaming/ModrinthApp/profiles/ContikRP 26.3/mods") { include "entityculling*.jar" }
+				into mods
+			}
+		}
+	}
 	if (findProperty("figuratest.jfr")) {
 		jvmArgs "-XX:StartFlightRecording=filename=figura.jfr,settings=profile,dumponexit=true"
 	}

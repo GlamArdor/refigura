@@ -45,6 +45,16 @@ public abstract class LevelRendererMixin {
         org.figuramc.figura.avatar.AvatarJobs.beginWorldPass();
     }
 
+    @Inject(method = "submitFeatures", at = @At("HEAD"))
+    private void figura$beginFeatures(CallbackInfo ci) {
+        org.figuramc.figura.avatar.AvatarJobs.beginFeatures();
+    }
+
+    @Inject(method = "submitFeatures", at = @At("RETURN"))
+    private void figura$endFeatures(CallbackInfo ci) {
+        org.figuramc.figura.avatar.AvatarJobs.endFeatures();
+    }
+
     @Inject(method = "submitEntities", at = @At("RETURN"))
     private void figura$endWorldPass(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector collector, CallbackInfo ci) {
         org.figuramc.figura.avatar.AvatarJobs.endWorldPass();
