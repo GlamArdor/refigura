@@ -24,8 +24,9 @@
     "KnownSH (FiguraSVC)"
   ],
   "contact": {
-    "homepage": "https://github.com/FiguraMC/Figura",
-    "sources": "https://github.com/FiguraMC/Figura"
+    "homepage": "https://codeberg.org/Glam_Ardor/refigura",
+    "sources": "https://codeberg.org/Glam_Ardor/refigura",
+    "issues": "https://codeberg.org/Glam_Ardor/refigura/issues"
   },
   "license": "Polyform-Noncommercial-1.0.0",
   "icon": "assets/figura/icon.png",
