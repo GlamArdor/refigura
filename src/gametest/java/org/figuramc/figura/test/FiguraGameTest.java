@@ -197,7 +197,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 						RemotePlayer player = new RemotePlayer(mc.level, new GameProfile(id, "Tester" + index));
 						player.setId(800000 + index);
 						int row = index / 8, col = index % 8;
-						player.snapTo(-7 + col * 2 + 0.5, -60, 5.5 + row * 2.5, 180, 0);
+						// -Pfiguratest.far=1: rows at 12, 32 and 52 blocks, for the script LOD (full, 1/2, 1/4)
+						if (Boolean.getBoolean("figuratest.far"))
+							player.snapTo(-10.5 + col * 3, -60, 12.5 + row * 20, 180, 0);
+						else
+							player.snapTo(-7 + col * 2 + 0.5, -60, 5.5 + row * 2.5, 180, 0);
 						player.yBodyRot = player.yBodyRotO = 180;
 						player.yHeadRot = player.yHeadRotO = 180;
 						// held items and armor: the layers that read avatar pivots while the avatar is drawn on a worker
@@ -392,7 +396,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job", "+ 1.5.6 vertex batches"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job", "+ 1.5.6 vertex batches", "+ 1.5.15 script LOD"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
 				if (System.getProperty("figuratest.heavyms") != null)
 					org.figuramc.figura.avatar.AvatarJobs.heavyMillis = Double.parseDouble(System.getProperty("figuratest.heavyms"));
@@ -401,7 +405,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				// -Pfiguratest.modes=3,4,6 measures only those (quicker: modes from 3 on need no avatar reloads)
 				java.util.List<Integer> chosen = new java.util.ArrayList<>();
-				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,14,5,6").split(","))
+				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,14,15,5,6").split(","))
 					chosen.add(Integer.parseInt(m.trim()));
 				for (int round = 0; round < rounds; round++) {
 					// in the order given, reversed every other round: a mode measured right after a light one (no
@@ -429,6 +433,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							org.figuramc.figura.lua.LuaTypeManager.internJavaStrings = m == 5 || m >= 12;
 							org.figuramc.figura.avatar.Avatar.capeOnWorker = m == 5 || m >= 13;
 							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = m == 5 || m >= 14;
+							org.figuramc.figura.config.Configs.CROWD_SCRIPT_LOD.value = m == 5 || m >= 15;
 							// the same 24 players with their vanilla skins: what the game costs without Figura
 							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : Integer.getInteger("figuratest.threads", org.figuramc.figura.avatar.AvatarJobs.threads()));
 							AvatarManager.panic = m == 6;

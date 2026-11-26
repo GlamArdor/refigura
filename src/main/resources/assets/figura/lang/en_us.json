@@ -1858,6 +1858,8 @@
     "figura.config.crowd_control.tooltip": "Show only the nearest avatars; the others look like vanilla players until they come closer. Your own avatar is always shown",
     "figura.config.crowd_skip_behind": "Skip Avatars Behind You",
     "figura.config.crowd_skip_behind.tooltip": "Avatars well behind the camera stop running their scripts",
+    "figura.config.crowd_script_lod": "Fewer Script Frames Far Away",
+    "figura.config.crowd_script_lod.tooltip": "Avatars past 24 blocks run their render scripts every other frame, past 48 every fourth, but never below 30 times a second",
     "figura.config.crowd_adaptive": "Adaptive",
     "figura.config.crowd_adaptive.tooltip": "While the frame rate is under the target, avatars that cost much and stand far away first run their scripts every other frame, then show as skins. Avatars within 8 blocks and the one you look at are never touched. They come back a few seconds after there is room again",
     "figura.config.crowd_distance": "Distance",

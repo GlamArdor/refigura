@@ -35,12 +35,20 @@ import java.util.concurrent.ConcurrentHashMap;
  * are never touched. The first step is "thin": its scripts' RENDER, POST_RENDER and part functions run every
  * other frame (the model keeps the last result in between); only then it is hidden. An avatar comes back one
  * step at a time and only after {@link #HOLD_NANOS} in its state, so nobody flickers between skin and avatar.
+ * <p>
+ * Apart from the budget, avatars far away run those scripts less often by themselves (the script LOD setting):
+ * past {@link #LOD_NEAR} blocks every other frame, past {@link #LOD_FAR} every fourth, but never below
+ * {@link #LOD_MIN_RATE} times a second; a thinned avatar skips twice as many frames on top of that.
  */
 public final class CrowdControl {
     private static final Set<UUID> HIDDEN = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> THIN = ConcurrentHashMap.newKeySet();
     /** Hidden only for being behind the camera: shown again in the very frame the player turns to them. */
     private static final Set<UUID> BEHIND = ConcurrentHashMap.newKeySet();
+    /** Every how many frames each avatar's scripts run (a power of two; absent: every frame). */
+    private static final Map<UUID, Integer> STRIDE = new ConcurrentHashMap<>();
+    static final double LOD_NEAR = 24, LOD_FAR = 48;
+    static final int LOD_MIN_RATE = 30;
     /** Switch for the game test's A/B. */
     public static boolean revealOnTurn = true;
     /** Never thinned or hidden by the budget: this close, or looked at. */
@@ -89,12 +97,27 @@ public final class CrowdControl {
         return true;
     }
 
-    /** Whether this avatar's scripts skip this frame (thinned by the budget: every other frame). */
+    /** Whether this avatar's scripts skip this frame (far away or thinned by the budget, see {@link #STRIDE}). */
     public static boolean isThinFrame(Avatar avatar) {
-        if (avatar == null || THIN.isEmpty() && forcedThin.isEmpty() || avatar.isHost || avatar.owner == null
-                || !THIN.contains(avatar.owner) && !forcedThin.contains(avatar.owner))
+        if (avatar == null || STRIDE.isEmpty() && forcedThin.isEmpty() || avatar.isHost || avatar.owner == null)
             return false;
-        return ((org.figuramc.figura.FiguraMod.frames + avatar.owner.hashCode()) & 1) == 1;
+        Integer stride = STRIDE.get(avatar.owner);
+        int n = stride == null ? 1 : stride;
+        if (n < 2 && forcedThin.contains(avatar.owner))
+            n = 2;
+        return n > 1 && ((org.figuramc.figura.FiguraMod.frames + avatar.owner.hashCode()) & (n - 1)) != 0;
+    }
+
+    /** Whether some frames of this avatar's scripts are skipped now. */
+    public static boolean mayThin(Avatar avatar) {
+        return avatar != null && avatar.owner != null && !avatar.isHost
+                && (STRIDE.containsKey(avatar.owner) || forcedThin.contains(avatar.owner));
+    }
+
+    /** Every how many frames this avatar's scripts run now (1: every frame). */
+    public static int scriptStride(Avatar avatar) {
+        Integer stride = avatar == null || avatar.owner == null ? null : STRIDE.get(avatar.owner);
+        return stride == null ? 1 : stride;
     }
 
     public static boolean isThin(Avatar avatar) {
@@ -111,6 +134,18 @@ public final class CrowdControl {
 
     public static int thinCount() {
         return thinned;
+    }
+
+    /** How many avatars run their scripts every other frame and how many every fourth (or less often). */
+    public static int[] strideCounts() {
+        int half = 0, quarter = 0;
+        for (int stride : STRIDE.values()) {
+            if (stride == 2)
+                half++;
+            else if (stride > 2)
+                quarter++;
+        }
+        return new int[]{half, quarter};
     }
 
     /** Adaptive mode: the avatars' time budget shrinks under the target frame rate and grows with headroom. */
@@ -154,6 +189,7 @@ public final class CrowdControl {
             HIDDEN.clear();
             THIN.clear();
             BEHIND.clear();
+            STRIDE.clear();
             shown = hidden = thinned = 0;
             return;
         }
@@ -183,6 +219,7 @@ public final class CrowdControl {
                 HIDDEN.remove(owner);
                 THIN.remove(owner);
                 BEHIND.remove(owner);
+                STRIDE.remove(owner);
                 stateSince.remove(owner);
                 continue;
             }
@@ -243,6 +280,10 @@ public final class CrowdControl {
             }
         }
 
+        // the most frames scripts may skip by distance and still run LOD_MIN_RATE times a second
+        boolean lod = Configs.CROWD_SCRIPT_LOD.value;
+        int maxStride = fps >= LOD_MIN_RATE * 4 ? 4 : fps >= LOD_MIN_RATE * 2 ? 2 : 1;
+
         long now = System.nanoTime();
         int hiddenNow = 0, thinNow = 0, shownNow = 0;
         for (Row row : rows) {
@@ -250,6 +291,7 @@ public final class CrowdControl {
             if (fixedHidden.contains(owner)) {
                 HIDDEN.add(owner);
                 THIN.remove(owner);
+                STRIDE.remove(owner);
                 stateSince.remove(owner);
                 hiddenNow++;
                 continue;
@@ -280,6 +322,15 @@ public final class CrowdControl {
                 }
                 shownNow++;
             }
+            int stride = 1;
+            if (lod && row.distance >= LOD_NEAR && !owner.equals(lookedId))
+                stride = Math.min(row.distance >= LOD_FAR ? 4 : 2, maxStride);
+            if (next == 1)
+                stride *= 2;
+            if (next == 2 || stride == 1)
+                STRIDE.remove(owner);
+            else
+                STRIDE.put(owner, stride);
         }
         shown = shownNow;
         hidden = hiddenNow;
@@ -335,6 +386,7 @@ public final class CrowdControl {
         HIDDEN.clear();
         THIN.clear();
         BEHIND.clear();
+        STRIDE.clear();
         stateSince.clear();
     }
 

@@ -71,6 +71,7 @@ public class Configs {
     public static final ConfigType.BoolConfig
             CROWD_CONTROL = new ConfigType.BoolConfig("crowd_control", PERFORMANCE, true),
             CROWD_SKIP_BEHIND = new ConfigType.BoolConfig("crowd_skip_behind", PERFORMANCE, true),
+            CROWD_SCRIPT_LOD = new ConfigType.BoolConfig("crowd_script_lod", PERFORMANCE, true),
             CROWD_ADAPTIVE = new ConfigType.BoolConfig("crowd_adaptive", PERFORMANCE, false),
             SKIP_SHADOW_PASS = new ConfigType.BoolConfig("skip_shadow_pass", PERFORMANCE, true),
             PARALLEL_AVATARS = new ConfigType.BoolConfig("parallel_avatars", PERFORMANCE, true),

@@ -516,15 +516,33 @@ public class Avatar {
             run("TICK", tick);
     }
 
+    /** What POST_RENDER puts back of RENDER, for the frames whose scripts are skipped. */
+    private final PostRenderJournal postRenderJournal = new PostRenderJournal();
+
     public void renderEvent(float delta, FiguraMat4 poseMatrix) {
-        // thinned by the crowd budget: every other frame the model keeps what the scripts made of the last one
-        if (loaded && luaRuntime != null && luaRuntime.getUser() != null && !CrowdControl.isThinFrame(this))
+        if (!loaded || luaRuntime == null || luaRuntime.getUser() == null)
+            return;
+        // far away or thinned by the crowd budget: on skipped frames the model keeps what the scripts made of
+        // the last full one (with what POST_RENDER undid of it back in place)
+        if (CrowdControl.isThinFrame(this))
+            postRenderJournal.applyRenderState();
+        else
             run("RENDER", render, delta, renderMode.name(), poseMatrix);
     }
 
     public void postRenderEvent(float delta, FiguraMat4 poseMatrix) {
-        if (loaded && luaRuntime != null && luaRuntime.getUser() != null && !CrowdControl.isThinFrame(this))
-            run("POST_RENDER", render.post(), delta, renderMode.name(), poseMatrix);
+        if (loaded && luaRuntime != null && luaRuntime.getUser() != null) {
+            if (CrowdControl.isThinFrame(this)) {
+                postRenderJournal.restorePostState();
+            } else if (PostRenderJournal.enabled && CrowdControl.mayThin(this) && luaRuntime.events.POST_RENDER.hasFunctions()) {
+                postRenderJournal.record(renderer == null ? null : renderer.root);
+                run("POST_RENDER", render.post(), delta, renderMode.name(), poseMatrix);
+                postRenderJournal.compare();
+            } else {
+                postRenderJournal.clear();
+                run("POST_RENDER", render.post(), delta, renderMode.name(), poseMatrix);
+            }
+        }
         renderMode = EntityRenderMode.OTHER;
     }
 

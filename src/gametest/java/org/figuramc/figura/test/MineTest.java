@@ -6,6 +6,7 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.nbt.CompoundTag;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
+import org.figuramc.figura.avatar.CrowdControl;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,51 @@ final class MineTest {
 	}
 
 	private static final UUID WEARER = UUID.nameUUIDFromBytes("figura-test-mine".getBytes());
+
+	/**
+	 * -Pfiguratest.minethin: the avatar drawn in full, with every other frame of its scripts skipped (as far away
+	 * or thinned), and skipped without the POST_RENDER journal. Four frames in a row each; a part that blinks
+	 * between frames shows as many more pixels differing from frame to frame than in full.
+	 */
+	private static void thinLook(ClientGameTestContext ctx, TestLog log, String name, CompoundTag nbt) {
+		String[] labels = {"full", "thin", "thin-nojournal"};
+		int[] change = new int[3];
+		for (int m = 0; m < 3; m++) {
+			int mode = m;
+			ctx.runOnClient(mc -> {
+				CrowdControl.forcedThin = mode == 0 ? java.util.Set.of() : java.util.Set.of(WEARER);
+				org.figuramc.figura.avatar.PostRenderJournal.enabled = mode != 2;
+			});
+			ctx.runOnClient(mc -> AvatarManager.setAvatarNoFetch(WEARER, nbt));
+			if (waitBuilt(ctx, WEARER) == null) {
+				log.info("thin " + name + ": did not load");
+				return;
+			}
+			ctx.waitTicks(40);
+			java.nio.file.Path[] p = new java.nio.file.Path[4];
+			for (int k = 0; k < 4; k++) {
+				p[k] = ctx.takeScreenshot("thin-" + safe(name) + "-" + labels[m] + "-" + k);
+				ctx.waitTicks(1);
+			}
+			try {
+				for (int k = 1; k < 4; k++)
+					change[m] = Math.max(change[m], differingPixels(p[k - 1], p[k]));
+			} catch (Exception e) {
+				log.info("thin " + name + ": pictures not compared: " + e);
+				return;
+			}
+			ctx.runOnClient(mc -> AvatarManager.clearAvatars(WEARER));
+		}
+		ctx.runOnClient(mc -> {
+			CrowdControl.forcedThin = java.util.Set.of();
+			org.figuramc.figura.avatar.PostRenderJournal.enabled = true;
+		});
+		boolean blinks = change[1] > change[0] * 2 + 800;
+		log.info(String.format(java.util.Locale.ROOT, "thin %s: frame to frame pixels full %d, thin %d, thin without journal %d%s",
+				name, change[0], change[1], change[2], blinks ? "  BLINKS" : ""));
+		if (blinks)
+			log.fail(name + ": blinks with its scripts on every other frame");
+	}
 
 	static void run(ClientGameTestContext ctx, TestLog log) {
 		Path root = Path.of(System.getProperty("figuratest.mine"));
@@ -60,6 +106,11 @@ final class MineTest {
 			if (nbt == null) {
 				notBuilt++;
 				log.fail(name + ": not built from its folder");
+				continue;
+			}
+
+			if (System.getProperty("figuratest.minethin") != null) {
+				thinLook(ctx, log, name, nbt);
 				continue;
 			}
 

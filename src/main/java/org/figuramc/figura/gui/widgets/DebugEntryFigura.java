@@ -48,6 +48,9 @@ public class DebugEntryFigura implements DebugScreenEntry {
             double budget = CrowdControl.budgetMillis();
             lines.add(String.format("Crowd: %d shown (%d thinned), %d hidden, budget %s", CrowdControl.shownCount(), CrowdControl.thinCount(), CrowdControl.hiddenCount(),
                     budget == Double.POSITIVE_INFINITY ? "-" : String.format("%.1f ms", budget)));
+            int[] strides = CrowdControl.strideCounts();
+            if (strides[0] + strides[1] > 0)
+                lines.add(String.format("Scripts far away: %d at 1/2 of the frames, %d at 1/4", strides[0], strides[1]));
         }
         List<CrowdControl.Cost> costs = CrowdControl.costs();
         if (!costs.isEmpty()) {

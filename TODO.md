@@ -9,9 +9,6 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
 
 Frame rate, from the JFR of the heavy crowd on Vulkan after 1.5.12 (frame 5.0 ms: game thread 3.3 ms busy, 1.4 ms
 waiting for workers; workers: Lua ~45%, part matrices and the customization stack ~20%, vertices ~15%):
-- Distance LOD for scripts: past ~24 blocks RENDER, POST_RENDER and part functions every other frame, past ~48 every
-  fourth, by itself and not only under the adaptive budget. Needs the thin check of AdaptiveCrowdTest to read
-  real script motion first (it read 0 for every avatar: look at what the physBone avatars actually write).
 - Native helpers for the libraries in most avatars (GSAnimBlend, EZAnims, physBone, SquAPI): the same functions in
   Java, swapped in when a script file is byte-for-byte a known version. physBone midRender is half of a heavy job.
 - Parts whose matrices did not change since the last frame (no animation, no script, same pose): keep their
@@ -138,3 +135,12 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   two thirds of the test crowd; only debug.traceback/getinfo/getlocal and error('', level) (Molang) count now.
   Test crowd: 8 -> 24 of 24 compiled; heavy crowd on Vulkan 191 -> 208 fps (slowest job 1.31 -> 0.99 ms); MineTest
   over 519 recovered avatars: nothing fails only with the fork.
+- 1.5.15: script LOD by distance (Performance setting, on by default): past 24 blocks RENDER, POST_RENDER and part
+  functions run every other frame, past 48 every fourth, never below 30 times a second, never for the avatar looked
+  at; a thinned avatar skips twice as many on top. F3 shows how many avatars run at 1/2 and 1/4. Skipped frames
+  now keep what POST_RENDER undid of RENDER (PostRenderJournal): scripts that set a part in RENDER and put it back
+  in POST_RENDER blinked every other frame when thinned (11 of 29 such avatars, a head gone every other frame);
+  MineTest -Pfiguratest.minethin=1 compares frame-to-frame changes in full, thinned and thinned without the journal.
+  AdaptiveCrowdTest's thin check read 0 because the crowd stood still and physBone writes matrices: the crowd now
+  turns side to side and script-set matrices count (physBone at half rate 0.97 of full motion). Far crowd layout
+  for the A/B: -Pfiguratest.far=1 (rows at 12, 32, 52 blocks), mode 15; heavy far crowd on Vulkan 219 -> 237 fps.

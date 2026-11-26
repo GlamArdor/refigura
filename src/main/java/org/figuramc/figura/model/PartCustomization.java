@@ -22,6 +22,8 @@ public class PartCustomization {
     public final FiguraMat3 normalMatrix = FiguraMat3.of();
 
     public boolean needsMatrixRecalculation = false;
+    /** A script set this part's matrix (setMatrix): physBone and the like move parts this way, for tests. */
+    public boolean scriptMatrix;
     public boolean visible = true;
     public Boolean vanillaVisible = null;
 
@@ -359,6 +361,53 @@ public class PartCustomization {
         target.secondaryRenderType = secondaryRenderType;
         target.primaryTexture = primaryTexture;
         target.secondaryTexture = secondaryTexture;
+    }
+
+    /**
+     * What a script sets on a part (position, rotation, scale, pivots and offsets, visibility, colours, light,
+     * render types, textures), without what animations and matrices hold: for the POST_RENDER journal.
+     */
+    public void copyScriptStateTo(PartCustomization target) {
+        if (!sameTransform(target)) {
+            target.position.set(position);
+            target.rotation.set(rotation);
+            target.scale.set(scale);
+            target.pivot.set(pivot);
+            target.offsetPivot.set(offsetPivot);
+            target.offsetPos.set(offsetPos);
+            target.offsetRot.set(offsetRot);
+            target.offsetScale.set(offsetScale);
+            target.needsMatrixRecalculation = true;
+        }
+        target.visible = visible;
+        target.vanillaVisible = vanillaVisible;
+        target.color.set(color);
+        target.color2.set(color2);
+        target.alpha = alpha;
+        target.light = light;
+        target.overlay = overlay;
+        target.primaryRenderType = primaryRenderType;
+        target.secondaryRenderType = secondaryRenderType;
+        target.primaryTexture = primaryTexture;
+        target.secondaryTexture = secondaryTexture;
+    }
+
+    public boolean sameScriptState(PartCustomization other) {
+        return sameTransform(other) && visible == other.visible && java.util.Objects.equals(vanillaVisible, other.vanillaVisible)
+                && sameVec(color, other.color) && sameVec(color2, other.color2) && java.util.Objects.equals(alpha, other.alpha)
+                && java.util.Objects.equals(light, other.light) && java.util.Objects.equals(overlay, other.overlay)
+                && primaryRenderType == other.primaryRenderType && secondaryRenderType == other.secondaryRenderType
+                && primaryTexture == other.primaryTexture && secondaryTexture == other.secondaryTexture;
+    }
+
+    private boolean sameTransform(PartCustomization other) {
+        return sameVec(position, other.position) && sameVec(rotation, other.rotation) && sameVec(scale, other.scale)
+                && sameVec(pivot, other.pivot) && sameVec(offsetPivot, other.offsetPivot) && sameVec(offsetPos, other.offsetPos)
+                && sameVec(offsetRot, other.offsetRot) && sameVec(offsetScale, other.offsetScale);
+    }
+
+    private static boolean sameVec(FiguraVec3 a, FiguraVec3 b) {
+        return a.x == b.x && a.y == b.y && a.z == b.z;
     }
 
     /** modify for stack entries: the multiplications by identity matrices and white are left out. */

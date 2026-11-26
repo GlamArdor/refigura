@@ -125,6 +125,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.held")) systemProperty "figuratest.held", findProperty("figuratest.held")
 	if (findProperty("figuratest.blink")) systemProperty "figuratest.blink", findProperty("figuratest.blink")
 	if (findProperty("figuratest.blinktrust")) systemProperty "figuratest.blinktrust", findProperty("figuratest.blinktrust")
+	if (findProperty("figuratest.minethin")) systemProperty "figuratest.minethin", "true"
 	if (findProperty("figuratest.mineshots")) systemProperty "figuratest.mineshots", "true"
 	if (findProperty("figuratest.mineseries")) systemProperty "figuratest.mineseries", "true"
 	if (findProperty("figuratest.mineplain")) systemProperty "figuratest.mineplain", findProperty("figuratest.mineplain")
@@ -132,6 +133,8 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.heavyms")) systemProperty "figuratest.heavyms", findProperty("figuratest.heavyms")
 	if (findProperty("figuratest.loaders")) systemProperty "figuratest.loaders", findProperty("figuratest.loaders")
 	if (findProperty("figuratest.noheavy")) systemProperty "figuratest.noheavy", "true"
+	if (findProperty("figuratest.far")) systemProperty "figuratest.far", "true"
+	if (findProperty("figuratest.debugthin")) systemProperty "figuratest.debugthin", "true"
 	if (findProperty("figuratest.threads")) systemProperty "figuratest.threads", findProperty("figuratest.threads")
 	jvmArgs "-Xmx6G"
 	// -Pfiguratest.vulkan: the same test on the Vulkan renderer

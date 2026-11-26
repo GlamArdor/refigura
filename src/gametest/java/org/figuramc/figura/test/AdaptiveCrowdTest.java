@@ -121,6 +121,11 @@ final class AdaptiveCrowdTest {
         int moving = 0, slowed = 0;
         for (UUID id : ids) {
             double f = full.getOrDefault(id, 0d), t = thin.getOrDefault(id, 0d);
+            if (Boolean.getBoolean("figuratest.debugthin"))
+                log.info(String.format(Locale.ROOT, "    debug %s: full %.2f thin %.2f, script matrices %d", ctx.computeOnClient(mc -> {
+                    Avatar a = AvatarManager.getLoadedAvatar(id);
+                    return a == null ? "?" : a.name;
+                }), f, t, ctx.computeOnClient(mc -> scriptMatrices(id))));
             if (f < 1)
                 continue; // scripts barely move this one's parts
             moving++;
@@ -137,11 +142,25 @@ final class AdaptiveCrowdTest {
         log.info("  thinned at half rate: " + moving + " avatars move parts by script, " + slowed + " of them visibly slower");
     }
 
-    /** Sum over avatars' parts of how far script-set positions (and rotations, in degrees / 10) moved, tick by tick. */
+    /**
+     * Sum over avatars' parts of how far script-set positions (and rotations, in degrees / 10, and script-set
+     * matrices) moved, tick by tick.
+     */
     private static Map<UUID, Double> travel(ClientGameTestContext ctx, List<UUID> ids) {
         Map<UUID, Double> total = new HashMap<>();
         Map<UUID, double[]> last = new HashMap<>();
         for (int tick = 0; tick < 60; tick++) {
+            // the crowd stands still and physBone parts at rest do not move: everyone turns side to side
+            float yaw = 180 + 45 * (float) Math.sin(tick * 0.35);
+            ctx.runOnClient(mc -> {
+                for (UUID id : ids) {
+                    Player p = mc.level.getPlayerByUUID(id);
+                    if (p == null)
+                        continue;
+                    p.setYRot(yaw);
+                    p.yBodyRot = p.yHeadRot = yaw;
+                }
+            });
             Map<UUID, double[]> now = ctx.computeOnClient(mc -> {
                 Map<UUID, double[]> map = new HashMap<>();
                 for (UUID id : ids) {
@@ -158,6 +177,13 @@ final class AdaptiveCrowdTest {
                         var rot = part.customization.getRot();
                         values.add(pos.x); values.add(pos.y); values.add(pos.z);
                         values.add(rot.x / 10); values.add(rot.y / 10); values.add(rot.z / 10);
+                        // physBone and other libraries write whole matrices instead (translation in 1/16 blocks)
+                        if (part.customization.scriptMatrix) {
+                            var m = part.customization.positionMatrix;
+                            values.add(m.v14); values.add(m.v24); values.add(m.v34);
+                            values.add(m.v11 * 10); values.add(m.v12 * 10); values.add(m.v13 * 10);
+                            values.add(m.v21 * 10); values.add(m.v22 * 10); values.add(m.v23 * 10);
+                        }
                     }
                     map.put(id, values.stream().mapToDouble(Double::doubleValue).toArray());
                 }
@@ -174,7 +200,32 @@ final class AdaptiveCrowdTest {
             }
             ctx.waitTicks(1);
         }
+        ctx.runOnClient(mc -> {
+            for (UUID id : ids) {
+                Player p = mc.level.getPlayerByUUID(id);
+                if (p != null) {
+                    p.setYRot(180);
+                    p.yBodyRot = p.yBodyRotO = p.yHeadRot = p.yHeadRotO = 180;
+                }
+            }
+        });
         return total;
+    }
+
+    private static long scriptMatrices(UUID id) {
+        Avatar a = AvatarManager.getLoadedAvatar(id);
+        if (a == null || a.renderer == null || a.renderer.root == null)
+            return -1;
+        long n = 0;
+        java.util.ArrayDeque<org.figuramc.figura.model.FiguraModelPart> todo = new java.util.ArrayDeque<>();
+        todo.add(a.renderer.root);
+        while (!todo.isEmpty()) {
+            var part = todo.poll();
+            todo.addAll(part.children);
+            if (part.customization.scriptMatrix)
+                n++;
+        }
+        return n;
     }
 
     private static Sample sample(ClientGameTestContext ctx, double fps) {
