@@ -19,24 +19,16 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
 - Removed avatars: the plugin forgets a delete (clients keep it in memory), so a bridge that joins later can bring a
   removed official avatar back; a ban covers that.
 
-Frame rate, after 1.5.19 (1.5.19 itself: physBone in Java did the work, heavy crowd 225 -> 253 fps; the static part
-cache and the game thread changes gave nothing measurable on the normal crowd, 339 -> 337):
-1. More libraries in Java (lua.natives) like physBone: GSAnimBlend, EZAnims, SquAPI, swinging_physics are in most
-   avatars, Lua is about half of the workers' time on the normal crowd. Each has 10-15 file versions, so match the
-   hot function by its exact text, not the whole file (physBone: 3 function texts covered 8 file versions); keep the
-   file's own function as the fallback, check call by call against Lua (game test natives, mine -Pfiguratest.mineverify).
-   Also: a Java exception inside a native function should fall back to Lua instead of reaching the error lamp.
-2. Static parts in model space (the TODO item as it was meant): parts whose own matrices did not change (no
-   animation, no script, same vanilla pose) keep their vertices relative to the avatar root and are only multiplied
-   by the root matrix, so whole static branches skip the matrix chain and the customization stack while the player
-   and the camera move. The 1.5.19 cache (VertexBuffer.StaticBatch) only hits when the camera and the avatar stand
-   still. Measure each change alone: add crowd A/B modes for 1.5.19 natives, static parts, game thread.
-3. Static parts without re-encoding: a cached batch still goes through RecordingBufferSource.encode every frame;
-   keep its encoded bytes too.
-4. Game thread with a light crowd: profile only the measuring window (the 1.5.19 JFR mixed in avatar loading).
-   Seen so far: vanilla RenderTypeFeatureRenderer.Group.getOrAddDraw looks draws up with ArrayList.indexOf and
-   PreparedRenderType.equals compares texture lists (~1.5%; equal render types of avatars as one instance),
-   applyAnimations partly on the game thread, tick events of every avatar.
+Frame rate, after 1.5.21 (JFR of the measuring window only: -Pfiguratest.jfrwindow, tools/jfrcat.py, jfrlua.py,
+jfrcallers.py). The frame rate is bound by the game thread (2.2 of 2.6 ms on the normal crowd); workers only add
+the wait at the end of the entity pass (0.37 ms normal, 0.71 heavy), so worker savings show little.
+- Game thread, what is left of Figura: the pivots-only pass (~10%; only pivots of layers that will draw could be
+  walked, but which layers draw is not known before), the own avatar (first person RENDER interpreted, ~8%),
+  getOrAddDraw's RenderType.prepare and hashing (~5%), applyAnimations (~2%). Held items (vanilla) ~10-15%.
+- More libraries in Java: Gaze, SquAPI, GSAnimBlend (__index of the animations metatable) are object-heavy
+  (metatables, children objects); a Java version would copy much of each library for ~3% of the workers each.
+- Body turning breaks the static batch cache (the camera does not: vertices are relative to the entity pose):
+  model space relative to the body rotation would keep turning players' static parts, not bit for bit.
 - Two copies of the same avatar with stiff physBone springs part by themselves within some ticks (Lua on both,
   interpreted too, -Pfiguratest.nativesbothlua): something per entity differs between two RemotePlayers in the
   same place; harmless, but the reason is unknown.
@@ -51,6 +43,23 @@ A/B now alternates the order every round. OpenGL fps swing by +-10% between runs
 steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores).
 
 ## Done
+- 1.5.21: frame rate, the four TODO items. Normal crowd on Vulkan 320 -> 387 fps, heavy 249 -> 292 (crowd A/B modes
+  16-20, each alone); version to version (tools/bench.sh, 4 rounds) 1.5.20 -> 1.5.21: normal 353 -> 408, heavy
+  264 -> 302, game thread CPU 2.30 -> 2.10 ms, waits 0.53 -> 0.31 ms. Game thread: vanilla's search for an earlier draw
+  (RenderTypeFeatureRenderer$Group.getOrAddDraw, List.indexOf over PreparedRenderType records) through a hash map,
+  same answer (it never finds one in 26.3: ScissorState compares by identity); the pivots-only pass walks
+  FiguraModelPart.pivotChildren; applyVanillaTransforms saves only the four offset vectors instead of a whole
+  customization; profiler sections per part only while the profiler records. Matrix pass: only along the paths to
+  parts whose world matrices scripts read outside a render walk that already worked them out
+  (FiguraModelPart.worldRead, sticky; physBone reads its bones in midRender, after the render walk), no worker pass
+  at all when nothing is read; the raw matrix getters keep the full pass. Workers: copied static batches go into
+  RecordingBufferSource.encode as their bytes from last time (RawVertexSink.EncodedVertices); no Float per part for
+  an alpha of 1, getTexture reuses its VertexData, children walked from a cached snapshot instead of List.copyOf.
+  Natives by function text (lua.natives.TextNatives): extrabone_lib's RENDER and swinging_physics' render, the
+  same instructions paid (measured), checked call by call; a Java exception in a native lets the Lua function run.
+  Fixed: moveTo and removeChild did not invalidate the pivot paths. Game test -Pfiguratest.only=verify: the crowd
+  moving and the camera circling, every shortcut against its slow way in the same frame (read paths, pivot
+  children, static batches, encoded bytes; all 0 differ); -Pfiguratest.sweep moves the camera while measuring.
 - 1.5.20: the Emotecraft wheel and emote list show the player's own avatar (avatar.GuiPreviews): a ClientMannequin with
   the player's profile that is not in the level is marked when its state is extracted (EntityRendererMixin), wears
   the host avatar, is fully lit (KosmX/emotes#934; Emote Tweaks 1.4.2 lights it too, no conflict) and ExtraBone

@@ -44,6 +44,11 @@ public abstract class FiguraRenderer {
 
     protected boolean isRendering, dirty;
 
+    /** Whether a walk of this renderer (matrix pass or render walk) is going on. */
+    public boolean isRendering() {
+        return isRendering;
+    }
+
     // -- rendering data -- // 
 
     // entity
@@ -169,6 +174,7 @@ public abstract class FiguraRenderer {
         separatedParts.clear();
         _sortParts(root);
         hasPivots = null;
+        hasReads = null;
     }
 
     private volatile Boolean hasPivots;
@@ -198,12 +204,78 @@ public abstract class FiguraRenderer {
 
     public void invalidatePivots() {
         hasPivots = null;
+        hasReads = null;
+    }
+
+    private volatile Boolean hasReads;
+    private volatile int readStamp;
+    /**
+     * A render walk counter: renderPart stamps FiguraModelPart.worldStamp with it when it works out a part's world
+     * matrix, so partToWorldMatrix knows whether the matrix it hands out came from this walk (see worldRead).
+     */
+    public int walkStamp;
+
+    /**
+     * Whether a script read the world matrix of a part where only the matrix pass before the RENDER event gives it
+     * (FiguraModelPart.worldRead), cached until such a part is read the first time or the parts change. Only the
+     * paths to those parts (and to pivots where they are saved) are walked by that pass since 1.5.21.
+     */
+    public boolean hasReadParts() {
+        Boolean known = hasReads;
+        if (known == null) {
+            int stamp = PIVOT_STAMPS.incrementAndGet();
+            boolean any = root != null && collectReadPath(root, stamp);
+            readStamp = stamp;
+            hasReads = known = any;
+        }
+        return known;
+    }
+
+    public boolean onReadPath(FiguraModelPart part) {
+        int stamp = readStamp;
+        return stamp != 0 && part.readPathStamp == stamp;
+    }
+
+    public void invalidateReadPaths() {
+        hasReads = null;
+    }
+
+    private static boolean collectReadPath(FiguraModelPart part, int stamp) {
+        boolean any = part.worldRead;
+        FiguraModelPart[] onPath = null;
+        int n = 0;
+        for (FiguraModelPart child : part.children) {
+            if (collectReadPath(child, stamp)) {
+                if (onPath == null)
+                    onPath = new FiguraModelPart[Math.min(part.children.size(), 4)];
+                else if (n == onPath.length)
+                    onPath = java.util.Arrays.copyOf(onPath, Math.min(part.children.size(), n * 2));
+                onPath[n++] = child;
+            }
+        }
+        part.readChildren = n == 0 ? FiguraModelPart.NO_PARTS : n == onPath.length ? onPath : java.util.Arrays.copyOf(onPath, n);
+        any |= n > 0;
+        if (any)
+            part.readPathStamp = stamp;
+        return any;
     }
 
     private static boolean collectPivotPath(FiguraModelPart part, int stamp) {
         boolean any = part.parentType.isPivot;
-        for (FiguraModelPart child : part.children)
-            any |= collectPivotPath(child, stamp);
+        FiguraModelPart[] onPath = null;
+        int n = 0;
+        for (FiguraModelPart child : part.children) {
+            if (collectPivotPath(child, stamp)) {
+                if (onPath == null)
+                    onPath = new FiguraModelPart[Math.min(part.children.size(), 4)];
+                else if (n == onPath.length)
+                    onPath = java.util.Arrays.copyOf(onPath, Math.min(part.children.size(), n * 2));
+                onPath[n++] = child;
+            }
+        }
+        // the children a pivots-only pass walks, in their order (1.5.21: not every child's stamp read again each frame)
+        part.pivotChildren = n == 0 ? FiguraModelPart.NO_PARTS : n == onPath.length ? onPath : java.util.Arrays.copyOf(onPath, n);
+        any |= n > 0;
         if (any)
             part.pivotPathStamp = stamp;
         return any;

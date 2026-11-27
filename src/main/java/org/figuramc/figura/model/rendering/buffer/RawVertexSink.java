@@ -14,6 +14,26 @@ public interface RawVertexSink {
     /** Appends vertices recorded earlier by copyOut. */
     void appendRaw(int[] src, int vertices);
 
+    /**
+     * The same, and {@code bytes} keeps what these ints come out as in the render type's vertex format, so encoding
+     * them again next frame is a copy (RecordingBufferSource.encode fills it the first time).
+     */
+    default void appendRaw(int[] src, int vertices, EncodedVertices bytes) {
+        appendRaw(src, vertices);
+    }
+
+    /** Vertices as bytes of one vertex format, kept with the ints they were encoded from (see appendRaw). */
+    final class EncodedVertices {
+        public byte[] bytes;
+        public com.mojang.renderpearl.api.vertex.VertexFormat format;
+
+        /** Forgets the bytes: the ints they came from changed. */
+        public void clear() {
+            bytes = null;
+            format = null;
+        }
+    }
+
     /** Ints per vertex. */
     static int stride() {
         return RecordingBufferSource.STRIDE;

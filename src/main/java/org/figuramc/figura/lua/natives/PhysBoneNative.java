@@ -92,7 +92,17 @@ final class PhysBoneNative {
     final VarArgFunction render = new VarArgFunction() {
         @Override
         public Varargs invoke(Varargs args) {
-            return ready && run(args) ? TRUE : FALSE;
+            if (!ready || !NativeLibraries.active)
+                return FALSE;
+            try {
+                return run(args) ? TRUE : FALSE;
+            } catch (org.figuramc.luaj.vm2.LuaError e) {
+                throw e;
+            } catch (RuntimeException e) {
+                // a Java exception is not the script's fault: the library's own function runs instead
+                NativeLibraries.fallbacks++;
+                return FALSE;
+            }
         }
 
         @Override

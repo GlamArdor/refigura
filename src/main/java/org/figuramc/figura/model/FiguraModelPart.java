@@ -44,7 +44,11 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public final PartCustomization customization;
     public PartCustomization savedCustomization;
     public ParentType parentType = ParentType.None;
-    public PartCustomization playerCustomization;
+    /** Offset pivot, pos, rot and scale from before applyVanillaTransforms, for resetVanillaTransforms. */
+    private final FiguraVec3[] savedOffsets = {FiguraVec3.of(), FiguraVec3.of(), FiguraVec3.of(), FiguraVec3.of()};
+    private boolean offsetsSaved;
+    /** Switch for the crowd A/B (1.5.21): only the offsets saved by applyVanillaTransforms. */
+    public static volatile boolean lightVanillaSave = true;
 
     private final Map<String, FiguraModelPart> childCache = new HashMap<>();
     public final List<FiguraModelPart> children;
@@ -73,6 +77,20 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public LuaFunction midRender; // before pushing
     /** Equal to the renderer's stamp while this part is on its pivot path (FiguraRenderer.onPivotPath). */
     public int pivotPathStamp;
+    /** The children on the way to pivot parts, as of the last FiguraRenderer.hasPivotParts that marked this part. */
+    public FiguraModelPart[] pivotChildren = NO_PARTS;
+    /**
+     * A script read this part's world matrix where it came from the matrix pass before the RENDER event (anywhere but
+     * a render walk that had already worked it out): that pass keeps working it out from then on.
+     */
+    public volatile boolean worldRead;
+    /** The render walk (FiguraRenderer.walkStamp) that last worked out savedPartToWorldMat. */
+    public int worldStamp;
+    public int readPathStamp;
+    public FiguraModelPart[] readChildren = NO_PARTS;
+    /** For tests: parts read the first time (from then on in the read paths). */
+    public static final java.util.concurrent.atomic.LongAdder FIRST_READS = new java.util.concurrent.atomic.LongAdder();
+    public static final FiguraModelPart[] NO_PARTS = new FiguraModelPart[0];
     @LuaWhitelist
     @LuaFieldDoc("model_part.post_render")
     public LuaFunction postRender; // after children
@@ -99,8 +117,40 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
         this.name = name;
         this.customization = customization;
         this.vertices = vertices;
-        this.children = children;
+        this.childList = new ChildList(children);
+        this.children = childList;
         this.formatVersion = formatVersion;
+    }
+
+    /** The children list, telling how often it changed (ArrayList's modCount), for childrenSnapshot. */
+    private static final class ChildList extends ArrayList<FiguraModelPart> {
+        ChildList(java.util.Collection<FiguraModelPart> from) {
+            super(from);
+        }
+
+        int edits() {
+            return modCount;
+        }
+    }
+
+    private final ChildList childList;
+    private FiguraModelPart[] childSnapshot;
+    private int childSnapshotEdits;
+
+    /**
+     * The children as they are now, for walks that run scripts on the way (a part function may add or remove
+     * children while the walk goes through them): the same array until the list changes, so the walk does not
+     * copy the list of every part every frame (List.copyOf until 1.5.21).
+     */
+    public FiguraModelPart[] childrenSnapshot() {
+        FiguraModelPart[] snapshot = childSnapshot;
+        int edits = childList.edits();
+        if (snapshot == null || childSnapshotEdits != edits || snapshot.length != childList.size()) {
+            snapshot = childList.toArray(NO_PARTS);
+            childSnapshot = snapshot;
+            childSnapshotEdits = edits;
+        }
+        return snapshot;
     }
 
     // the vertex lists by texture index, so drawing does not box and hash every part every frame;
@@ -160,8 +210,16 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
         VanillaModelData.PartData partData = vanillaModelData.partMap.get(this.parentType);
         if (partData == null)
             return;
-        playerCustomization = new PartCustomization();
-        customization.copyTo(playerCustomization);
+        // what resetVanillaTransforms puts back (a whole copy of the customization per part per pass, until 1.5.21)
+        if (lightVanillaSave) {
+            customization.saveOffsets(savedOffsets);
+        } else {
+            // as before 1.5.21, for the crowd A/B: the whole customization copied, the same four vectors kept
+            PartCustomization copy = new PartCustomization();
+            customization.copyTo(copy);
+            copy.saveOffsets(savedOffsets);
+        }
+        offsetsSaved = true;
 
         // apply vanilla transforms
         customization.vanillaVisible = partData.visible;
@@ -188,30 +246,31 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
 
     public void resetVanillaTransforms() {
         if (parentType.provider != null) {
+            FiguraVec3[] saved = offsetsSaved ? savedOffsets : null;
             if (!overrideVanillaPos()) {
-                if (playerCustomization != null) {
-                    customization.offsetPivot(playerCustomization.getOffsetPivot());
-                    customization.offsetPos(playerCustomization.getOffsetPos());
+                if (saved != null) {
+                    customization.offsetPivot(saved[0]);
+                    customization.offsetPos(saved[1]);
                 } else {
                     customization.offsetPivot(0, 0, 0);
                     customization.offsetPos(0, 0, 0);
                 }
             }
             if (!overrideVanillaRot()) {
-                if (playerCustomization != null) {
-                    customization.offsetRot(playerCustomization.getOffsetRot());
+                if (saved != null) {
+                    customization.offsetRot(saved[2]);
                 } else {
                     customization.offsetRot(0, 0, 0);
                 }
             }
             if (!overrideVanillaScale()) {
-                if (playerCustomization != null) {
-                    customization.offsetScale(playerCustomization.getOffsetScale());
+                if (saved != null) {
+                    customization.offsetScale(saved[3]);
                 } else {
                     customization.offsetScale(1, 1, 1);
                 }
             }
-            playerCustomization = null;
+            offsetsSaved = false;
             customization.vanillaVisible = null;
         }
     }
@@ -637,6 +696,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     @LuaWhitelist
     @LuaMethodDoc("model_part.get_position_matrix_raw")
     public FiguraMat4 getPositionMatrixRaw() {
+        if (!owner.readsRawMatrices)
+            owner.readsRawMatrices = true;
         return this.customization.getPositionMatrix();
     }
 
@@ -650,6 +711,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     @LuaWhitelist
     @LuaMethodDoc("model_part.get_normal_matrix_raw")
     public FiguraMat3 getNormalMatrixRaw() {
+        if (!owner.readsRawMatrices)
+            owner.readsRawMatrices = true;
         return this.customization.getNormalMatrix();
     }
 
@@ -938,6 +1001,12 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
         // a script that builds the method name: from the next frame on the matrices are worked out for it too
         if (!owner.readsWorldMatrices)
             owner.readsWorldMatrices = true;
+        org.figuramc.figura.model.rendering.FiguraRenderer renderer = owner.renderer;
+        if (!worldRead && renderer != null && !(renderer.isRendering() && worldStamp == renderer.walkStamp)) {
+            worldRead = true;
+            FIRST_READS.increment();
+            renderer.invalidateReadPaths();
+        }
         return this.savedPartToWorldMat.copy();
     }
 
@@ -1468,6 +1537,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
         if (part == this)
             throw new LuaError("Fractal, cannot parent part to itself");
 
+        if (owner.renderer != null)
+            owner.renderer.invalidatePivots();
         if (parent != null) {
             parent.children.remove(this);
             parent.childCache.remove(this.name);
@@ -1524,6 +1595,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     )
     public FiguraModelPart removeChild(@LuaNotNil FiguraModelPart part) {
         if (this.children.contains(part)) {
+            if (owner.renderer != null)
+                owner.renderer.invalidatePivots();
             this.children.remove(part);
             this.childCache.remove(part.name);
             part.parent = null;

@@ -311,6 +311,14 @@ public class PartCustomization {
         return secondaryRenderType;
     }
 
+    /** Offset pivot, pos, rot and scale into the four vectors. */
+    public void saveOffsets(FiguraVec3[] into) {
+        into[0].set(offsetPivot);
+        into[1].set(offsetPos);
+        into[2].set(offsetRot);
+        into[3].set(offsetScale);
+    }
+
     public void copyTo(PartCustomization target) {
         target.partType = partType;
         target.positionMatrix.set(positionMatrix);
@@ -429,7 +437,8 @@ public class PartCustomization {
             light = other.light;
         if (other.overlay != null)
             overlay = other.overlay;
-        if (other.alpha != null)
+        // x * 1 is x: no new Float for the parts that keep the alpha (most of them carry 1)
+        if (other.alpha != null && (alpha == null || other.alpha != 1f))
             alpha = alpha != null ? alpha * other.alpha : other.alpha;
 
         FiguraVec3 s = other.stackScale;

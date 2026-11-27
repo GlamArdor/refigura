@@ -249,6 +249,12 @@ public final class FiguraGameTest implements FabricClientGameTest {
 			}
 			log.check(ok + " of " + ids.size() + " cached avatars load and run", ok == ids.size());
 
+			if ("verify".equals(System.getProperty("figuratest.only"))) {
+				VerifyTest.run(ctx, log, ids);
+				log.finish();
+				return;
+			}
+
 			if ("adaptive".equals(System.getProperty("figuratest.only"))) {
 				AdaptiveCrowdTest.run(ctx, log, ids);
 				log.finish();
@@ -402,7 +408,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				}
 				// the same crowd with and without worker threads, by turns, so both see the same machine load
 				// each way of drawing by turns, several rounds, so all of them see the same machine load
-				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job", "+ 1.5.6 vertex batches", "+ 1.5.15 script LOD"};
+				String[] modes = {"one thread (1.0.1)", "all cores (1.1.0)", "+ bulk geometry", "+ compiled Lua", "+ 1.3.x shortcuts", "+ 10 workers", "no avatars (panic)", "+ 1.4 Lua bridge", "+ lazy world matrices", "+ 1.5 heaviest first", "+ items before job", "+ 1.5.4 light push", "+ 1.5.5 interned strings", "+ 1.5.5 cape in job", "+ 1.5.6 vertex batches", "+ 1.5.15 script LOD", "+ 1.5.19 natives", "+ 1.5.19 static parts", "+ 1.5.21 game thread", "+ 1.5.21 encoded static", "+ 1.5.21 read paths"};
 				int rounds = Integer.getInteger("figuratest.rounds", 3);
 				if (System.getProperty("figuratest.heavyms") != null)
 					org.figuramc.figura.avatar.AvatarJobs.heavyMillis = Double.parseDouble(System.getProperty("figuratest.heavyms"));
@@ -411,7 +417,7 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				double[] fpsSum = new double[modes.length], passSum = new double[modes.length], cpuSum = new double[modes.length], waitSum = new double[modes.length], jobSum = new double[modes.length];
 				// -Pfiguratest.modes=3,4,6 measures only those (quicker: modes from 3 on need no avatar reloads)
 				java.util.List<Integer> chosen = new java.util.ArrayList<>();
-				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,14,15,5,6").split(","))
+				for (String m : System.getProperty("figuratest.modes", "0,1,2,3,4,7,8,9,10,11,12,13,14,15,16,17,18,19,20,5,6").split(","))
 					chosen.add(Integer.parseInt(m.trim()));
 				for (int round = 0; round < rounds; round++) {
 					// in the order given, reversed every other round: a mode measured right after a light one (no
@@ -440,6 +446,17 @@ public final class FiguraGameTest implements FabricClientGameTest {
 							org.figuramc.figura.avatar.Avatar.capeOnWorker = m == 5 || m >= 13;
 							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pooledVertexBatches = m == 5 || m >= 14;
 							org.figuramc.figura.config.Configs.CROWD_SCRIPT_LOD.value = m == 5 || m >= 15;
+							// 1.5.19: library functions in Java (the Java side answers false and the Lua one runs when off)
+							org.figuramc.figura.lua.natives.NativeLibraries.active = m == 5 || m >= 16;
+							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.staticParts = m == 5 || m >= 17;
+							// 1.5.21: vanilla's draw search by hash, pivot children, no idle worker matrix pass, light vanilla save
+							boolean gameThread21 = m == 5 || m >= 18;
+							org.figuramc.figura.model.rendering.RenderShortcuts.drawIndex = gameThread21;
+							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pivotChildArrays = gameThread21;
+							org.figuramc.figura.avatar.Avatar.skipIdleMatrixPass = gameThread21;
+							org.figuramc.figura.model.FiguraModelPart.lightVanillaSave = gameThread21;
+							org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.encodedStatic = m == 5 || m >= 19;
+							org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.readPaths = m == 5 || m >= 20;
 							// the same 24 players with their vanilla skins: what the game costs without Figura
 							org.figuramc.figura.avatar.AvatarJobs.setThreads(m == 5 ? 10 : Integer.getInteger("figuratest.threads", org.figuramc.figura.avatar.AvatarJobs.threads()));
 							AvatarManager.panic = m == 6;
@@ -462,7 +479,29 @@ public final class FiguraGameTest implements FabricClientGameTest {
 						long e0 = org.figuramc.figura.avatar.AvatarJobs.entityPassNanos, ep0 = org.figuramc.figura.avatar.AvatarJobs.entityPasses;
 						long w0 = org.figuramc.figura.avatar.AvatarJobs.waitedNanos, l0 = org.figuramc.figura.avatar.AvatarJobs.longestJobNanos, p0 = org.figuramc.figura.avatar.AvatarJobs.passes;
 						long[] t0 = org.figuramc.figura.avatar.AvatarJobs.TIMELINE.clone();
+						// -Pfiguratest.jfrwindow: a flight recording of only the measuring window, figura-mode-<mode>-<round>.jfr
+						jdk.jfr.Recording jfr = null;
+						if (System.getProperty("figuratest.jfrwindow") != null) {
+							try {
+								jfr = new jdk.jfr.Recording(jdk.jfr.Configuration.getConfiguration("profile"));
+								jfr.enable("jdk.ExecutionSample").withPeriod(java.time.Duration.ofMillis(1));
+								jfr.setToDisk(true);
+								jfr.setDestination(java.nio.file.Path.of("figura-mode-" + mode + "-" + round + ".jfr"));
+								jfr.start();
+							} catch (Exception e) {
+								log.info("no flight recording: " + e);
+							}
+						}
+						long hits0 = org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.STATIC_HITS.sum(), hf0 = org.figuramc.figura.FiguraMod.frames;
 						double f = fps(ctx, 5000);
+						if (round == 0)
+							log.info(String.format(Locale.ROOT, "    static batches copied per frame %.0f, camera at %s",
+									(org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.STATIC_HITS.sum() - hits0) / (double) Math.max(1, org.figuramc.figura.FiguraMod.frames - hf0),
+									ctx.computeOnClient(mc -> mc.player == null ? "?" : mc.player.position().toString())));
+						if (jfr != null) {
+							jfr.stop();
+							jfr.close();
+						}
 						{
 							long[] t1 = org.figuramc.figura.avatar.AvatarJobs.TIMELINE;
 							double n = Math.max(1, t1[5] - t0[5]);
@@ -657,7 +696,17 @@ public final class FiguraGameTest implements FabricClientGameTest {
 		long until = System.currentTimeMillis() + millis;
 		long startFrames = org.figuramc.figura.FiguraMod.frames;
 		long start = System.nanoTime();
-		ctx.waitFor(mc -> System.currentTimeMillis() > until, 1_000_000);
+		// -Pfiguratest.sweep: the camera walks a small circle meanwhile (a step every tick, drawn in between), so
+		// nothing is still relative to it; turning alone would not do (entities are placed relative to the camera's
+		// position only, its rotation is in the view matrix)
+		boolean sweep = Boolean.getBoolean("figuratest.sweep");
+		ctx.waitFor(mc -> {
+			if (sweep && mc.player != null) {
+				double a = (System.nanoTime() - start) / 1e9 * 0.8;
+				mc.player.setPos(0.5 + Math.sin(a), mc.player.getY(), 0.5 + 1 - Math.cos(a));
+			}
+			return System.currentTimeMillis() > until;
+		}, 1_000_000);
 		return (org.figuramc.figura.FiguraMod.frames - startFrames) / ((System.nanoTime() - start) / 1e9);
 	}
 }

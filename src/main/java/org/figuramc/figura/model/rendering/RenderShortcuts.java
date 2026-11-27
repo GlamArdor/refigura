@@ -8,6 +8,11 @@ package org.figuramc.figura.model.rendering;
 public final class RenderShortcuts {
     public static volatile boolean on = true;
 
+    /** 1.5.21: vanilla's search for an earlier draw of the same render type through a hash map (RenderTypeGroupMixin). */
+    public static volatile boolean drawIndex = true;
+    /** For tests: how often that search found an earlier draw. */
+    public static final java.util.concurrent.atomic.LongAdder DRAWS_FOUND = new java.util.concurrent.atomic.LongAdder();
+
     private RenderShortcuts() {
     }
 }

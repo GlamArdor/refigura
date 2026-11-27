@@ -32,6 +32,8 @@ public final class NativeLibraries {
 
     /** Off for measuring and for the game test's Lua side; new runtimes only. */
     public static volatile boolean enabled = true;
+    /** Switch for the crowd A/B: off, the Java functions answer false and the libraries' Lua functions run. */
+    public static volatile boolean active = true;
     /** Avatars of these players keep the Lua versions (the game test compares the two on the same avatar). */
     public static volatile Set<UUID> disabledFor = Set.of();
     /**
@@ -40,6 +42,18 @@ public final class NativeLibraries {
      */
     public static volatile boolean verify;
     public static volatile long verified, mismatches;
+    /** Calls of Java functions that ran into a Java exception and let the library's Lua function run instead. */
+    public static volatile long fallbacks;
+    /** Game test (verify): Lua instructions the libraries' own functions took, by case: {calls, instructions}. */
+    public static final java.util.concurrent.ConcurrentHashMap<String, long[]> COSTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void cost(String what, long instructions) {
+        long[] c = COSTS.computeIfAbsent(what, k -> new long[2]);
+        synchronized (c) {
+            c[0]++;
+            c[1] += instructions;
+        }
+    }
 
     /** Rewritten source of one script file and the values handed to its chunk after (folder, file). */
     public record Rewrite(String source, LuaValue[] chunkArgs, String library) {
@@ -61,13 +75,13 @@ public final class NativeLibraries {
 
     /** The rewrite for a known library file, or null to load it as it is. */
     public static Rewrite rewrite(FiguraLuaRuntime runtime, String source) {
-        if (!enabled || !org.figuramc.figura.config.Configs.NATIVE_LIBRARIES.value || source == null || source.length() < 20000 || source.length() > 40000)
+        if (!enabled || !org.figuramc.figura.config.Configs.NATIVE_LIBRARIES.value || source == null)
             return null;
         if (disabledFor.contains(runtime.owner.owner))
             return null;
-        // only files that look like physBone are hashed
-        if (!source.contains("physBone.physBoneRender"))
-            return null;
+        // only files that look like physBone are hashed; small functions of other libraries are found by their text
+        if (source.length() < 20000 || source.length() > 40000 || !source.contains("physBone.physBoneRender"))
+            return TextNatives.rewrite(runtime, source);
         PhysBoneNative.Variant variant = PHYSBONE.get(sha256(source));
         if (variant == null)
             return null;
@@ -80,7 +94,9 @@ public final class NativeLibraries {
 
     /** The library a script file is a known version of, or null. */
     public static String knownLibrary(String source) {
-        return source != null && source.contains("physBone.physBoneRender") && PHYSBONE.containsKey(sha256(source)) ? "physBone" : null;
+        if (source != null && source.contains("physBone.physBoneRender") && PHYSBONE.containsKey(sha256(source)))
+            return "physBone";
+        return TextNatives.known(source);
     }
 
     static String sha256(String source) {

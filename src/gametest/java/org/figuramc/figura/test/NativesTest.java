@@ -76,8 +76,9 @@ final class NativesTest {
 			CompoundTag scripts = nbt.getCompoundOrEmpty("scripts");
 			for (String key : scripts.keySet()) {
 				String src = new String(scripts.getByteArray(key).orElse(new byte[0]), StandardCharsets.UTF_8);
-				if ((library = NativeLibraries.knownLibrary(src)) != null)
-					break;
+				String known = NativeLibraries.knownLibrary(src);
+				if (known != null)
+					library = library == null ? known : library + "+" + known;
 			}
 			if (library == null)
 				continue;
@@ -104,13 +105,17 @@ final class NativesTest {
 			}
 			if (!loaded) {
 				notLoaded++;
-				log.info("skip " + name + ": did not load");
+				String why = ctx.computeOnClient(mc -> {
+					Avatar a = AvatarManager.getLoadedAvatar(JAVA);
+					return a == null ? "no avatar" : "loaded " + a.loaded + ", runtime " + (a.luaRuntime != null) + ", error " + (a.errorText == null ? "-" : a.errorText.getString());
+				});
+				log.fail("skip " + name + " (" + library + "): did not load (" + why + ")");
 				clear(ctx);
 				continue;
 			}
 			ctx.waitTicks(2);
 			int swapped = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(JAVA).luaRuntime.nativeLibraries * 10 + AvatarManager.getLoadedAvatar(LUA).luaRuntime.nativeLibraries);
-			if (swapped != (bothLua ? 0 : 10)) {
+			if (bothLua ? swapped != 0 : swapped % 10 != 0 || swapped < 10) {
 				faults++;
 				log.fail(name + ": library swapped " + swapped / 10 + " times on the Java copy, " + swapped % 10 + " on the Lua copy");
 				clear(ctx);
@@ -200,6 +205,8 @@ final class NativesTest {
 			log.check("static parts: " + hits + " copied batches worked out again, " + bad + " differ", bad == 0 && hits > 0);
 			log.check("verify: " + NativeLibraries.verified + " calls compared with the library's own function, " + NativeLibraries.mismatches + " differ", NativeLibraries.mismatches == 0 && NativeLibraries.verified > 0);
 		}
+		for (var e : new java.util.TreeMap<>(NativeLibraries.COSTS).entrySet())
+			log.info(String.format(Locale.ROOT, "  Lua instructions %s: %.2f per call (%d calls)", e.getKey(), e.getValue()[1] / (double) e.getValue()[0], e.getValue()[0]));
 		org.figuramc.figura.lua.FiguraLuaRuntime.testRandomSeed = null;
 		log.info(String.format(Locale.ROOT, "natives: worker time of the tested avatars %.2f -> %.2f ms/frame, part functions %.2f -> %.2f", luaMs, javaMs, luaFn, javaFn));
 		log.check(String.format(Locale.ROOT, "%d avatars with known libraries: copies the same bit for bit %d, parting by themselves %d, script errors %d, not loaded %d",

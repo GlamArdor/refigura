@@ -757,6 +757,8 @@ public class Avatar {
         if (renderer.hasPivotParts()) {
             immediate.pivotsOnly = true;
             try {
+                if (org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pivotVerify)
+                    verifyPivotPass(immediate);
                 renderer.updateMatrices();
             } finally {
                 immediate.pivotsOnly = false;
@@ -764,6 +766,30 @@ public class Avatar {
         }
         renderer.currentFilterScheme = filter;
         workerSetup = renderer.saveSetup();
+    }
+
+    /** Game test: the pivots-only pass through the children on the pivot path and through all children, compared. */
+    private void verifyPivotPass(org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate) {
+        boolean arrays = org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pivotChildArrays;
+        java.util.List<java.util.List<Object>> ways = new java.util.ArrayList<>();
+        for (boolean way : new boolean[]{false, true}) {
+            org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pivotChildArrays = way;
+            renderer.pivotCustomizations.values().forEach(Queue::clear);
+            renderer.updateMatrices();
+            java.util.List<Object> saved = new java.util.ArrayList<>();
+            for (var entry : new java.util.TreeMap<>(renderer.pivotCustomizations).entrySet())
+                for (var pair : entry.getValue()) {
+                    saved.add(entry.getKey());
+                    saved.add(pair.getFirst());
+                    saved.add(pair.getSecond());
+                }
+            ways.add(saved);
+        }
+        org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.pivotChildArrays = arrays;
+        renderer.pivotCustomizations.values().forEach(Queue::clear);
+        org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.PIVOT_CHECKS.increment();
+        if (!ways.get(0).equals(ways.get(1)))
+            org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.PIVOT_MISMATCHES.increment();
     }
 
     private boolean matricesDeferred;
@@ -788,15 +814,21 @@ public class Avatar {
         FiguraRenderer.Setup setup = workerSetup;
         if (setup != null && renderer != null)
             renderer.restoreSetup(setup);
-        if (matricesDeferred && renderer != null) {
+        boolean deferred = matricesDeferred && renderer != null;
+        if (deferred)
             matricesDeferred = false;
+        // 1.5.21: with no world matrices to work out and the pivots saved by the game thread, the pass would only
+        // leave the parts' own matrices worked out early, which only the Raw matrix getters could see
+        if (deferred && skipIdleMatrixPass && FiguraRenderer.lazyWorldMatrices && !renderer.allowMatrixUpdate && !readsRawMatrices)
+            deferred = false;
+        if (deferred) {
             // the same as updateMatrices: prepareWorkerDraw already read the vanilla model and the pose
             PartFilterScheme filter = renderer.currentFilterScheme;
             renderer.currentFilterScheme = PartFilterScheme.MODEL;
             org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate = (org.figuramc.figura.model.rendering.ImmediateFiguraRenderer) renderer;
             immediate.skipPivotSaving = true; // the game thread saved them already, the layers are reading them
             try {
-                renderer.updateMatrices();
+                immediate.updateMatricesForReads();
             } finally {
                 immediate.skipPivotSaving = false;
                 renderer.currentFilterScheme = filter;
@@ -838,6 +870,10 @@ public class Avatar {
      * set by the first partToWorldMatrix call): only then the entity pass works them out for every part.
      */
     public volatile boolean readsWorldMatrices;
+    /** Whether a script reads part matrices without working them out (getPositionMatrixRaw, getNormalMatrixRaw). */
+    public volatile boolean readsRawMatrices;
+    /** Switch for the crowd A/B (1.5.21): no worker matrix pass for avatars that need nothing from it. */
+    public static volatile boolean skipIdleMatrixPass = true;
 
     /** What worldRender does to pivots before an entity's own pass, for when the world pass is skipped. */
     public void resetPivots() {
@@ -1327,7 +1363,10 @@ public class Avatar {
         renderer.vanillaModelData.update(entityModel);
         renderer.currentFilterScheme = PartFilterScheme.MODEL;
         renderer.setMatrices(stack);
-        renderer.updateMatrices();
+        if (renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer immediate)
+            immediate.updateMatricesForReads();
+        else
+            renderer.updateMatrices();
 
         FiguraMod.popProfiler(3);
     }
@@ -1476,8 +1515,11 @@ public class Avatar {
         for (String s : scriptsNbt.keySet())
             scripts.put(PathUtils.computeSafeString(s), new String(scriptsNbt.getByteArray(s).orElse(new byte[0]), StandardCharsets.UTF_8));
         readsWorldMatrices = false;
-        for (String source : scripts.values())
+        readsRawMatrices = false;
+        for (String source : scripts.values()) {
             readsWorldMatrices |= source.contains("partToWorldMatrix");
+            readsRawMatrices |= source.contains("MatrixRaw");
+        }
 
         CompoundTag metadata = nbt.getCompoundOrEmpty("metadata");
 

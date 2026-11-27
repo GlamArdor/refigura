@@ -142,6 +142,9 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.noheavy")) systemProperty "figuratest.noheavy", "true"
 	if (findProperty("figuratest.far")) systemProperty "figuratest.far", "true"
 	if (findProperty("figuratest.debugthin")) systemProperty "figuratest.debugthin", "true"
+	if (findProperty("figuratest.verifyticks")) systemProperty "figuratest.verifyticks", findProperty("figuratest.verifyticks")
+	if (findProperty("figuratest.sweep")) systemProperty "figuratest.sweep", "true"
+	if (findProperty("figuratest.jfrwindow")) systemProperty "figuratest.jfrwindow", "true"
 	if (findProperty("figuratest.threads")) systemProperty "figuratest.threads", findProperty("figuratest.threads")
 	jvmArgs "-Xmx6G"
 	// -Pfiguratest.vulkan: the same test on the Vulkan renderer

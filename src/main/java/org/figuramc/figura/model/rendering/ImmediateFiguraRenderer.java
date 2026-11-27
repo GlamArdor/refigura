@@ -43,8 +43,15 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     // the split matrix pass of a worker draw (Avatar.updateMatrices / drawOnWorker): the game thread walks only
     // what leads to pivots, which layers need right away, the worker walks everything without saving pivots again
     public boolean pivotsOnly, skipPivotSaving;
+    /**
+     * 1.5.21: the full matrix pass walks only the paths to parts whose world matrices scripts read before the render
+     * walk (FiguraModelPart.worldRead) and, where pivots are saved, to pivots; set by the caller with the paths ready.
+     */
+    public boolean readPathsOnly;
     /** Part functions skipped this frame: the avatar is thinned by the crowd budget (CrowdControl.isThinFrame). */
     protected boolean thinFrame;
+    /** Whether the walks push profiler sections per part (FiguraMod.profiling, set when a walk starts). */
+    protected boolean profiling = true;
 
     public static final FiguraMat4 CAMERA_POS_TO_WORLD_MATRIX = FiguraMat4.of();
 
@@ -96,8 +103,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (org.figuramc.figura.avatar.AvatarJobs.isMain())
             CAMERA_POS_TO_WORLD_MATRIX.set(FiguraRenderer.worldToCameraPosMatrix().invert());
 
-        // calculate each part matrices
-        calculatePartMatrices(root);
+        // calculate each part matrices (the profiler sections per part only while it records)
+        boolean wasProfiling = profiling;
+        profiling = FiguraMod.profiling();
+        try {
+            calculatePartMatrices(root);
+        } finally {
+            profiling = wasProfiling;
+        }
 
         // finish rendering
         customizationStack.pop();
@@ -131,8 +144,19 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected int commonRender(double vertOffset) {
+        boolean wasProfiling = profiling;
+        profiling = FiguraMod.profiling();
+        try {
+            return commonRenderWalk(vertOffset);
+        } finally {
+            profiling = wasProfiling;
+        }
+    }
+
+    private int commonRenderWalk(double vertOffset) {
         // flag rendering state
         this.isRendering = true;
+        walkStamp++;
 
         // iris fix
         int irisConfig = UIHelper.paperdoll || !ClientAPI.hasShaderPackMod() ? 0 : Configs.IRIS_COMPATIBILITY_FIX.value;
@@ -251,12 +275,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected boolean renderPart(FiguraModelPart part, int[] remainingComplexity, boolean prevPredicate) {
-        FiguraMod.pushProfiler(part.name);
+        if (profiling) FiguraMod.pushProfiler(part.name);
 
         PartCustomization custom = part.customization;
 
         // test the current filter scheme
-        FiguraMod.pushProfiler("predicate");
+        if (profiling) FiguraMod.pushProfiler("predicate");
         Boolean thisPassedPredicate = currentFilterScheme.test(part.parentType, prevPredicate);
         if (thisPassedPredicate == null || (!custom.visible)) {
             if (part.parentType.isRenderLayer) {
@@ -265,29 +289,29 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 customizationStack.peek().copyTo(saved);
                 part.savedCustomization = saved;
             }
-            FiguraMod.popProfiler(2);
+            if (profiling) FiguraMod.popProfiler(2);
             return true;
         }
 
         // calculate part transforms
 
         // calculate vanilla parent
-        FiguraMod.popPushProfiler("copyVanillaPart");
+        if (profiling) FiguraMod.popPushProfiler("copyVanillaPart");
         part.applyVanillaTransforms(vanillaModelData);
         part.applyExtraTransforms(customizationStack.peek());
 
         // visibility
-        FiguraMod.popPushProfiler("checkVanillaVisible");
+        if (profiling) FiguraMod.popPushProfiler("checkVanillaVisible");
         if (!ignoreVanillaVisibility && custom.vanillaVisible != null && !custom.vanillaVisible) {
-            FiguraMod.popPushProfiler("removeVanillaTransforms");
+            if (profiling) FiguraMod.popPushProfiler("removeVanillaTransforms");
             part.resetVanillaTransforms();
-            FiguraMod.popProfiler(2);
+            if (profiling) FiguraMod.popProfiler(2);
             return true;
         }
 
         // pre render function
         if (part.preRender != null && !thinFrame) {
-            FiguraMod.popPushProfiler("preRenderFunction");
+            if (profiling) FiguraMod.popPushProfiler("preRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.preRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
             avatar.partFunctionNanos += System.nanoTime() - callStart;
@@ -295,7 +319,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // recalculate stuff
-        FiguraMod.popPushProfiler("calculatePartMatrices");
+        if (profiling) FiguraMod.popPushProfiler("calculatePartMatrices");
         custom.recalculate();
 
         // void blocked matrices
@@ -304,7 +328,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         FiguraMat3 normalCopy = null;
         boolean voidMatrices = !allowHiddenTransforms && !prevPredicate;
         if (voidMatrices) {
-            FiguraMod.popPushProfiler("clearMatrices");
+            if (profiling) FiguraMod.popPushProfiler("clearMatrices");
             positionCopy = custom.positionMatrix.copy();
             normalCopy = custom.normalMatrix.copy();
             custom.positionMatrix.reset();
@@ -312,24 +336,26 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // push stack
-        FiguraMod.popPushProfiler("pushCustomizationStack");
+        if (profiling) FiguraMod.popPushProfiler("pushCustomizationStack");
         customizationStack.push(custom);
 
         // restore variables
         if (voidMatrices) {
-            FiguraMod.popPushProfiler("restoreMatrices");
+            if (profiling) FiguraMod.popPushProfiler("restoreMatrices");
             custom.positionMatrix.set(positionCopy);
             custom.normalMatrix.set(normalCopy);
         }
 
         if (thisPassedPredicate) {
             // recalculate world matrices
-            FiguraMod.popPushProfiler("worldMatrices");
-            if (allowMatrixUpdate || shouldRenderPivots > 0)
+            if (profiling) FiguraMod.popPushProfiler("worldMatrices");
+            if (allowMatrixUpdate || shouldRenderPivots > 0) {
                 partToWorldMatrices(custom, part.savedPartToWorldMat);
+                part.worldStamp = walkStamp;
+            }
 
             // recalculate light
-            FiguraMod.popPushProfiler("calculateLight");
+            if (profiling) FiguraMod.popPushProfiler("calculateLight");
             Level l;
             if (custom.light != null) {
                 updateLight = false;
@@ -350,7 +376,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         // mid render function
         if (part.midRender != null && !thinFrame) {
-            FiguraMod.popPushProfiler("midRenderFunction");
+            if (profiling) FiguraMod.popPushProfiler("midRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.midRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
             avatar.partFunctionNanos += System.nanoTime() - callStart;
@@ -359,11 +385,11 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // render this
-        FiguraMod.popPushProfiler("pushVertices");
+        if (profiling) FiguraMod.popPushProfiler("pushVertices");
         boolean breakRender = thisPassedPredicate && !part.pushVerticesImmediate(this, remainingComplexity);
 
         // render extras
-        FiguraMod.popPushProfiler("extras");
+        if (profiling) FiguraMod.popPushProfiler("extras");
         if (!breakRender && thisPassedPredicate) {
             boolean renderPivot = shouldRenderPivots > 0;
             boolean renderTasks = !part.renderTasks.isEmpty();
@@ -376,7 +402,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 int overlay = parent.overlay != null ? parent.overlay : OverlayTexture.NO_OVERLAY;
 
                 // fix pivots
-                FiguraMod.pushProfiler("fixMatricesPivot");
+                if (profiling) FiguraMod.pushProfiler("fixMatricesPivot");
 
                 FiguraVec3 pivot = custom.getPivot().copy().add(custom.getOffsetPivot());
                 pivotOffsetter.setPos(pivot);
@@ -387,13 +413,13 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
                 // render pivot indicators
                 if (renderPivot) {
-                    FiguraMod.popPushProfiler("renderPivotCube");
+                    if (profiling) FiguraMod.popPushProfiler("renderPivotCube");
                     renderPivot(part, peek);
                 }
 
                 // render tasks
                 if (renderTasks) {
-                    FiguraMod.popPushProfiler("renderTasks");
+                    if (profiling) FiguraMod.popPushProfiler("renderTasks");
                     interceptRendersIntoFigura = false;
                     for (RenderTask task : part.renderTasks.values()) {
                         if (!task.shouldRender())
@@ -401,22 +427,22 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                         int neededComplexity = task.getComplexity();
                         if (neededComplexity > remainingComplexity[0])
                             break;
-                        FiguraMod.pushProfiler(task.getName());
+                        if (profiling) FiguraMod.pushProfiler(task.getName());
                         task.render(customizationStack, bufferSource, light, overlay);
                         remainingComplexity[0] -= neededComplexity;
-                        FiguraMod.popProfiler();
+                        if (profiling) FiguraMod.popProfiler();
                     }
                     interceptRendersIntoFigura = true;
                 }
 
                 customizationStack.pop();
-                FiguraMod.popProfiler();
+                if (profiling) FiguraMod.popProfiler();
             }
         }
 
         // render children
-        FiguraMod.popPushProfiler("children");
-        for (FiguraModelPart child : List.copyOf(part.children)) {
+        if (profiling) FiguraMod.popPushProfiler("children");
+        for (FiguraModelPart child : part.childrenSnapshot()) {
             if (!renderPart(child, remainingComplexity, thisPassedPredicate)) {
                 breakRender = true;
                 break;
@@ -424,12 +450,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // reset the parent
-        FiguraMod.popPushProfiler("removeVanillaTransforms");
+        if (profiling) FiguraMod.popPushProfiler("removeVanillaTransforms");
         part.resetVanillaTransforms();
 
         // post render function
         if (part.postRender != null && !thinFrame) {
-            FiguraMod.popPushProfiler("postRenderFunction");
+            if (profiling) FiguraMod.popPushProfiler("postRenderFunction");
             long callStart = System.nanoTime();
             avatar.run(part.postRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
             avatar.partFunctionNanos += System.nanoTime() - callStart;
@@ -438,7 +464,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         // pop
         customizationStack.pop();
-        FiguraMod.popProfiler(2);
+        if (profiling) FiguraMod.popProfiler(2);
 
         return !breakRender;
     }
@@ -482,7 +508,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // calculate children
-        for (FiguraModelPart child : List.copyOf(part.children)) {
+        for (FiguraModelPart child : part.childrenSnapshot()) {
             if (!getPartComplexity(child, remainingComplexity, thisPassedPredicate)) {
                 breakRender = true;
                 break;
@@ -569,29 +595,29 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected void calculatePartMatrices(FiguraModelPart part) {
-        FiguraMod.pushProfiler(part.name);
+        if (profiling) FiguraMod.pushProfiler(part.name);
 
         PartCustomization custom = part.customization;
 
         // Store old visibility, but overwrite it in case we only want to render certain parts
-        FiguraMod.pushProfiler("predicate");
+        if (profiling) FiguraMod.pushProfiler("predicate");
         Boolean thisPassedPredicate = currentFilterScheme.test(part.parentType, true);
         if (thisPassedPredicate == null) {
-            FiguraMod.popProfiler(2);
+            if (profiling) FiguraMod.popProfiler(2);
             return;
         }
 
         // calculate part transforms
 
         // calculate vanilla parent
-        FiguraMod.popPushProfiler("copyVanillaPart");
+        if (profiling) FiguraMod.popPushProfiler("copyVanillaPart");
         part.applyVanillaTransforms(vanillaModelData);
         part.applyExtraTransforms(customizationStack.peek());
 
         // push customization stack
-        FiguraMod.popPushProfiler("calculatePartMatrices");
+        if (profiling) FiguraMod.popPushProfiler("calculatePartMatrices");
         custom.recalculate();
-        FiguraMod.popPushProfiler("applyOnStack");
+        if (profiling) FiguraMod.popPushProfiler("applyOnStack");
         if (pivotsOnly)
             customizationStack.pushPivot(custom);
         else
@@ -601,13 +627,13 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (thisPassedPredicate) {
             // part to world matrices (left to the worker's full pass in a pivots-only pass; with lazy world
             // matrices only for avatars whose scripts read them, see Avatar.readsWorldMatrices)
-            FiguraMod.popPushProfiler("worldMatrices");
+            if (profiling) FiguraMod.popPushProfiler("worldMatrices");
             if (!pivotsOnly && (allowMatrixUpdate || !lazyWorldMatrices))
                 partToWorldMatrices(custom, part.savedPartToWorldMat);
 
             // pivot parts
             if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving) {
-                FiguraMod.popPushProfiler("savePivotParts");
+                if (profiling) FiguraMod.popPushProfiler("savePivotParts");
                 FiguraVec3 pivot = custom.getPivot().copy().add(custom.getOffsetPivot());
                 pivotOffsetter.setPos(pivot);
                 pivotOffsetter.recalculate();
@@ -623,17 +649,32 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // render children
-        FiguraMod.popPushProfiler("children");
-        for (FiguraModelPart child : part.children)
-            if (!pivotsOnly || onPivotPath(child))
+        if (profiling) FiguraMod.popPushProfiler("children");
+        if (pivotsOnly && pivotChildArrays && onPivotPath(part)) {
+            for (FiguraModelPart child : part.pivotChildren)
                 calculatePartMatrices(child);
+        } else if (readPathsOnly && !pivotsOnly) {
+            if (skipPivotSaving || !allowPivotParts) {
+                if (onReadPath(part))
+                    for (FiguraModelPart child : part.readChildren)
+                        calculatePartMatrices(child);
+            } else {
+                for (FiguraModelPart child : part.children)
+                    if (onReadPath(child) || onPivotPath(child))
+                        calculatePartMatrices(child);
+            }
+        } else {
+            for (FiguraModelPart child : part.children)
+                if (!pivotsOnly || onPivotPath(child))
+                    calculatePartMatrices(child);
+        }
 
         // reset the parent
         part.resetVanillaTransforms();
 
         // pop
         customizationStack.pop();
-        FiguraMod.popProfiler(2);
+        if (profiling) FiguraMod.popProfiler(2);
     }
 
     public void pushFaces(int faceCount, int[] remainingComplexity, FiguraTextureSet textureSet, List<Vertex> vertices) {
@@ -643,8 +684,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         PartCustomization customization = customizationStack.peek();
 
-        VertexData primary = getTexture(customization, textureSet, true);
-        VertexData secondary = getTexture(customization, textureSet, false);
+        VertexData primary = getTexture(customization, textureSet, true, primaryData);
+        VertexData secondary = getTexture(customization, textureSet, false, secondaryData);
 
         if (primary.renderType == null && secondary.renderType == null) {
             remainingComplexity[0] += faceCount;
@@ -657,10 +698,19 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             pushToBuffer(faceCount, secondary, customization, textureSet, vertices);
     }
 
-    private VertexData getTexture(PartCustomization customization, FiguraTextureSet textureSet, boolean primary) {
+    // what getTexture fills, reused part after part (pushToBuffer copies what it needs)
+    private final VertexData primaryData = new VertexData(), secondaryData = new VertexData();
+
+    private VertexData getTexture(PartCustomization customization, FiguraTextureSet textureSet, boolean primary, VertexData ret) {
         FiguraRenderTypes types = primary ? customization.getPrimaryRenderType() : customization.getSecondaryRenderType();
         TextureCustomization texture = primary ? customization.primaryTexture : customization.secondaryTexture;
-        VertexData ret = new VertexData();
+        if (!pooledVertexBatches)
+            ret = new VertexData(); // the lambda path of the crowd A/B keeps it
+        ret.renderType = null;
+        ret.fullBright = false;
+        ret.vertexOffset = 0;
+        ret.color = null;
+        ret.primary = false;
 
         if (types == FiguraRenderTypes.NONE)
             return ret;
@@ -750,12 +800,100 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         batch.vertexOffset = vertexData.vertexOffset;
     }
 
+    /** Switch for the crowd A/B (1.5.21): the matrix pass only along the paths to parts scripts read (readPathsOnly). */
+    public static volatile boolean readPaths = true;
+    /** Game test: every pass along read paths is followed by a full one, and the matrices of the read parts compared. */
+    public static volatile boolean readVerify;
+    public static final java.util.concurrent.atomic.LongAdder READ_CHECKS = new java.util.concurrent.atomic.LongAdder(), READ_MISMATCHES = new java.util.concurrent.atomic.LongAdder();
+
+    /**
+     * The full matrix pass (updateMatrices without pivotsOnly), along the read paths when that is the same for the
+     * parts anything reads afterwards: their world matrices (only when they are worked out at all) and the pivots.
+     * A script that reads the raw part matrices (Avatar.readsRawMatrices) gets the whole pass as before.
+     */
+    public void updateMatricesForReads() {
+        if (!readPaths || avatar.readsRawMatrices || !lazyWorldMatrices) {
+            updateMatrices();
+            return;
+        }
+        boolean pivots = allowPivotParts && !skipPivotSaving && hasPivotParts();
+        boolean reads = allowMatrixUpdate && hasReadParts();
+        if (!pivots && !reads) {
+            // nothing anyone reads would come out of it
+            return;
+        }
+        readPathsOnly = true;
+        try {
+            if (!reads && pivots) {
+                // only pivots: the lighter pivots-only walk gives the same pivot matrices
+                pivotsOnly = true;
+                try {
+                    updateMatrices();
+                } finally {
+                    pivotsOnly = false;
+                }
+            } else {
+                updateMatrices();
+            }
+        } finally {
+            readPathsOnly = false;
+        }
+        if (readVerify)
+            verifyReadPass();
+    }
+
+    /** Game test: the read parts' world matrices from the read paths, then the full pass, compared bit for bit. */
+    private void verifyReadPass() {
+        java.util.List<FiguraModelPart> read = new java.util.ArrayList<>();
+        java.util.List<FiguraMat4> got = new java.util.ArrayList<>();
+        collectRead(root, read, got);
+        java.util.Map<ParentType, java.util.List<Pair<FiguraMat4, FiguraMat3>>> pivots = new java.util.HashMap<>();
+        // the pivots are the game thread's: a worker's pass (skipPivotSaving) leaves them alone, the layers read them
+        if (!skipPivotSaving) {
+            for (var entry : pivotCustomizations.entrySet())
+                pivots.put(entry.getKey(), new java.util.ArrayList<>(entry.getValue()));
+            pivotCustomizations.values().forEach(java.util.Queue::clear);
+        }
+        updateMatrices();
+        READ_CHECKS.increment();
+        boolean same = true;
+        for (int i = 0; i < read.size(); i++)
+            same &= read.get(i).savedPartToWorldMat.equals(got.get(i));
+        if (!skipPivotSaving)
+            for (var entry : pivotCustomizations.entrySet()) {
+                java.util.List<Pair<FiguraMat4, FiguraMat3>> before = pivots.getOrDefault(entry.getKey(), java.util.List.of());
+                java.util.List<Pair<FiguraMat4, FiguraMat3>> now = new java.util.ArrayList<>(entry.getValue());
+                same &= before.size() == now.size();
+                for (int i = 0; same && i < now.size(); i++)
+                    same = before.get(i).getFirst().equals(now.get(i).getFirst()) && before.get(i).getSecond().equals(now.get(i).getSecond());
+            }
+        if (!same)
+            READ_MISMATCHES.increment();
+    }
+
+    private static void collectRead(FiguraModelPart part, java.util.List<FiguraModelPart> read, java.util.List<FiguraMat4> got) {
+        if (part.worldRead) {
+            read.add(part);
+            got.add(part.savedPartToWorldMat.copy());
+        }
+        for (FiguraModelPart child : part.children)
+            collectRead(child, read, got);
+    }
+
+    /** Switch for the crowd A/B (1.5.21): the pivots-only pass walks FiguraModelPart.pivotChildren. */
+    public static volatile boolean pivotChildArrays = true;
+    /** Game test: every pivots-only pass is made both ways and the saved pivots compared (Avatar.prepareWorkerDraw). */
+    public static volatile boolean pivotVerify;
+    public static final java.util.concurrent.atomic.LongAdder PIVOT_CHECKS = new java.util.concurrent.atomic.LongAdder(), PIVOT_MISMATCHES = new java.util.concurrent.atomic.LongAdder();
+
     /** Switch for the crowd A/B (1.5.6): pooled vertex batches instead of a lambda with matrix copies per part. */
     public static boolean pooledVertexBatches = true;
     /** Switch for the crowd A/B (1.5.19): parts that come out the same as last frame copied from then (VertexBuffer.StaticBatch). */
     public static volatile boolean staticParts = true;
     /** For tests: batches copied from the frame before. */
     public static final java.util.concurrent.atomic.LongAdder STATIC_HITS = new java.util.concurrent.atomic.LongAdder();
+    /** For tests (counted while staticVerify is on): batches that went through the static cache. */
+    public static final java.util.concurrent.atomic.LongAdder STATIC_BATCHES = new java.util.concurrent.atomic.LongAdder();
     /** Game test: copied batches are also worked out and compared (STATIC_MISMATCHES counts the ones that differ). */
     public static volatile boolean staticVerify;
     public static final java.util.concurrent.atomic.LongAdder STATIC_MISMATCHES = new java.util.concurrent.atomic.LongAdder();
@@ -899,6 +1037,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             int[] box;
             int[] data;
             boolean dataValid;
+            /** What data comes out as in the render type's vertex format (RecordingBufferSource.encode). */
+            final org.figuramc.figura.model.rendering.buffer.RawVertexSink.EncodedVertices bytes = new org.figuramc.figura.model.rendering.buffer.RawVertexSink.EncodedVertices();
 
             boolean matches(Batch batch) {
                 if (batch.count != count || batch.overlay != overlay || batch.light != light
@@ -933,12 +1073,15 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 offsetBits = Float.floatToRawIntBits(batch.vertexOffset);
                 edits = box[0];
                 dataValid = false;
+                bytes.clear();
             }
         }
 
         private final java.util.IdentityHashMap<List<Vertex>, StaticBatch> primaryStatic = new java.util.IdentityHashMap<>(), secondaryStatic = new java.util.IdentityHashMap<>();
 
         private static void writeCached(Batch batch, VertexConsumer consumer, org.figuramc.figura.model.rendering.buffer.RawVertexSink sink, java.util.IdentityHashMap<List<Vertex>, StaticBatch> cache) {
+            if (staticVerify)
+                STATIC_BATCHES.increment();
             StaticBatch cached = cache.get(batch.vertices);
             if (cached == null) {
                 int[] box = editBoxOf(batch.vertices, batch.count);
@@ -971,7 +1114,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                         STATIC_MISMATCHES.increment();
                     return;
                 }
-                sink.appendRaw(cached.data, batch.count);
+                sink.appendRaw(cached.data, batch.count, cached.bytes);
                 return;
             }
             // the same as last frame: keep what it comes out as this time
@@ -984,6 +1127,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                     cached.data = new int[need];
                 sink.copyOut(from, to, cached.data);
                 cached.dataValid = true;
+                cached.bytes.clear();
             }
         }
 

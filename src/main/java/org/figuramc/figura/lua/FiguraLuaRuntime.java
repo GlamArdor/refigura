@@ -71,7 +71,7 @@ public class FiguraLuaRuntime {
     /** How many script files of this avatar run with Java versions of library functions. */
     public int nativeLibraries;
     /** vec and math.clamp as the sandbox made them, for the Java library functions to see they were not replaced. */
-    public LuaValue sandboxVec, sandboxClamp;
+    public LuaValue sandboxVec, sandboxClamp, sandboxLerp;
 
     /** For game tests comparing two copies of one avatar: math.random of every new runtime starts from this seed. */
     public static volatile Long testRandomSeed;
@@ -118,6 +118,7 @@ public class FiguraLuaRuntime {
             userGlobals.get("math").get("randomseed").call(LuaValue.valueOf(testRandomSeed));
         sandboxVec = userGlobals.get("vec");
         sandboxClamp = userGlobals.get("math").get("clamp");
+        sandboxLerp = userGlobals.get("math").get("lerp");
 
         LuaTable figuraMetatables = new LuaTable();
         typeManager.dumpMetatables(figuraMetatables);
@@ -406,8 +407,16 @@ public class FiguraLuaRuntime {
         String directory = PathUtils.computeSafeString(path.getParent());
         String fileName = PathUtils.computeSafeString(path.getFileName());
         LuaValue[] nativeArgs = nativeChunkArgs.get(name);
-        Varargs chunkArgs = nativeArgs == null ? LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName))
-                : LuaValue.varargsOf(new LuaValue[]{LuaValue.valueOf(directory), LuaValue.valueOf(fileName), nativeArgs[0], nativeArgs[1]});
+        Varargs chunkArgs;
+        if (nativeArgs == null) {
+            chunkArgs = LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName));
+        } else {
+            LuaValue[] all = new LuaValue[2 + nativeArgs.length];
+            all[0] = LuaValue.valueOf(directory);
+            all[1] = LuaValue.valueOf(fileName);
+            System.arraycopy(nativeArgs, 0, all, 2, nativeArgs.length);
+            chunkArgs = LuaValue.varargsOf(all);
+        }
         Varargs value = loadChunk(src, name).invoke(chunkArgs);
         if (value == LuaValue.NIL)
             value = LuaValue.TRUE;
@@ -513,6 +522,11 @@ public class FiguraLuaRuntime {
     }
 
     public int getInstructions() {
+        return userGlobals.running.state.bytecodes;
+    }
+
+    /** Instructions this runtime's running script has paid so far (game test: what a Lua function costs). */
+    public long instructionsNow() {
         return userGlobals.running.state.bytecodes;
     }
 

@@ -166,6 +166,12 @@ public class FiguraMod {
 
     // -- profiler -- //
 
+    /** Whether the profiler records now (F3 + L / the debug profiler); the per part sections are left out otherwise. */
+    public static boolean profiling() {
+        return org.figuramc.figura.avatar.AvatarJobs.isMain()
+                && !(((MinecraftAccesor) Minecraft.getInstance()).figura$invokeGetMetricsRecorder() instanceof net.minecraft.util.profiling.metrics.profiling.InactiveMetricsRecorder);
+    }
+
     public static void pushProfiler(String name) {
         if (!org.figuramc.figura.avatar.AvatarJobs.isMain()) return; // the profiler belongs to the game thread
         ((MinecraftAccesor)Minecraft.getInstance()).figura$invokeGetMetricsRecorder().getProfiler().push(name);

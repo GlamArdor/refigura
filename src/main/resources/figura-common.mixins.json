@@ -106,6 +106,7 @@
     "render.nodeRenderer.SubmitNodeCollectionMixin",
     "render.nodeRenderer.SubmitNodeCollectionNameTagMixin",
     "render.nodeRenderer.SubmitNodeCollectionCustomGeometryMixin",
+    "render.nodeRenderer.RenderTypeGroupMixin",
     "render.nodeRenderer.SubmitNodeStorageMixin",
     "render.renderers.AbstractSignRendererMixin",
     "render.renderers.ArrowRendererMixin",
