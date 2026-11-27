@@ -88,6 +88,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.finish();
 				return;
 			}
+			if ("ping".equals(System.getProperty("figuratest.only"))) {
+				PingToggleTest.run(ctx, log);
+				log.finish();
+				return;
+			}
 			if ("mine".equals(System.getProperty("figuratest.only"))) {
 				MineTest.run(ctx, log);
 				log.finish();
