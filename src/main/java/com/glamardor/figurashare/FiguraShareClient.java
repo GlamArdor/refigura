@@ -39,11 +39,43 @@ public final class FiguraShareClient implements ClientModInitializer {
 
         ShareCommands.register(service, config);
 
+        // гардероб Figura загружает и удаляет свою модель в канале через это
+        ChannelService channel = service;
+        org.figuramc.figura.backend2.ServerPlugin.channel = new org.figuramc.figura.backend2.ServerPlugin.Channel() {
+            @Override
+            public boolean canUpload() {
+                return ShareNet.welcomed() || ShareNet.linked();
+            }
+
+            @Override
+            public void upload(byte[] avatar, java.util.function.Consumer<Boolean> done) {
+                channel.upload(avatar, done);
+            }
+
+            @Override
+            public void delete() {
+                channel.deleteOwn();
+            }
+
+            @Override
+            public void loadOwn() {
+                channel.loadOwn();
+            }
+
+            @Override
+            public void backendChanged(java.util.UUID id) {
+                channel.onBackendChanged(id);
+            }
+        };
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             ShareKeybinds.tick(client, config, service);
+            ShareNet.tick();
             if (service != null)
                 service.tick(client);
         });
+        // и при первом входе, и при каждой смене сервера за прокси
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ShareNet.onJoin());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ShareNet.reset();
             if (service != null)

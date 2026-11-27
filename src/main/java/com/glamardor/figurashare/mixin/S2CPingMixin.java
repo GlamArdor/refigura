@@ -23,10 +23,14 @@ import java.nio.ByteBuffer;
 @Mixin(value = S2CMessageHandler.class, remap = false)
 public class S2CPingMixin {
 
-    @Inject(method = "ping", at = @At("HEAD"))
+    @Inject(method = "ping", at = @At("HEAD"), cancellable = true)
     private static void figurashare$bridgePing(ByteBuffer buffer, CallbackInfo ci) {
         try {
             ShareNet.bridgeBackendPing(buffer.duplicate());
+            // в режиме плагина пинги чужих аватаров идут через сервер, и бэкенд их только
+            // продублировал бы: решаем, выполнять ли этот здесь
+            if (!ShareNet.runBackendPingHere(buffer.duplicate()))
+                ci.cancel();
         } catch (Throwable ignored) {
             // чужой мод ронять из-за пинга нельзя
         }

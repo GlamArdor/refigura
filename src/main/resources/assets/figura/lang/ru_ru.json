@@ -37,6 +37,12 @@
     "figura.toast.nobody_targeted": "Никого в прицеле",
     "figura.config.parallel_avatars": "Аватары на всех ядрах",
     "figura.config.parallel_avatars.tooltip": "Скрипты и модели чужих аватаров считаются на нескольких ядрах процессора сразу, а не на одном. Аватары с предметами, блоками и текстом в модели и свой аватар остаются в основном потоке",
+    "figura.gui.status.backend.plugin": "Через плагин сервера FiguraShareBridge %s",
+    "figura.gui.status.backend.bridges": "Мостов к официальному облаку в сети: %s",
+    "figura.gui.status.backend.official.0": "Официальное облако: выключено",
+    "figura.gui.status.backend.official.1": "Официальное облако: нет связи",
+    "figura.gui.status.backend.official.2": "Официальное облако: подключение",
+    "figura.gui.status.backend.official.3": "Официальное облако: на связи, вы тоже мост",
     "figura.config.compile_lua": "Компилировать скрипты",
     "figura.config.compile_lua.tooltip": "Скрипты чужих аватаров переводятся в байткод Java и работают примерно вдвое быстрее. Свой аватар остаётся как был, чтобы ошибки были понятными. Действует на аватары, загруженные после изменения"
 }

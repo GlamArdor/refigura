@@ -152,6 +152,12 @@ public final class AvatarBridge {
         }
     }
 
+    /** Игрок переоделся на бэкенде: прошлый ответ устарел, при следующем обходе спросим снова. */
+    public static void forgetRequest(UUID id) {
+        REQUESTED.remove(id);
+        REQUEST_STATE.remove(id);
+    }
+
     public static void forgetRequests() {
         REQUESTED.clear();
         REQUEST_STATE.clear();
@@ -189,6 +195,29 @@ public final class AvatarBridge {
                 FiguraShare.LOGGER.error("Не применить аватар для " + id, t);
             } finally {
                 APPLYING.computeIfPresent(id, (key, n) -> n > 1 ? n - 1 : null);
+            }
+        });
+    }
+
+    /**
+     * Свой аватар из канала: так игрок без бэкенда видит то, что загрузил, как лицензионный
+     * видит своё с бэкенда. Ставим «без запроса к бэкенду», иначе Figura на следующем кадре
+     * сочла бы его незагруженным, спросила бы снова, и мы ставили бы его по кругу.
+     */
+    public static void applyOwn(byte[] gzippedNbt, Runnable applied) {
+        if (gzippedNbt.length > MAX_AVATAR_BYTES)
+            return;
+        Minecraft.getInstance().execute(() -> {
+            try {
+                // пока шла загрузка, игрок мог надеть что-то примерить: примерку не трогаем
+                if (!AvatarManager.localUploaded || ownAvatar() != null)
+                    return;
+                CompoundTag nbt = NbtIo.readCompressed(new ByteArrayInputStream(gzippedNbt),
+                        NbtAccounter.create(MAX_AVATAR_BYTES * 32L));
+                AvatarManager.setAvatarNoFetch(localPlayerId(), nbt);
+                applied.run();
+            } catch (Throwable t) {
+                FiguraShare.LOGGER.error("Не применить свой аватар", t);
             }
         });
     }

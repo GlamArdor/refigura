@@ -21,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.local.LocalAvatarLoader;
 import org.figuramc.figura.backend2.NetworkStuff;
+import org.figuramc.figura.backend2.ServerPlugin;
 import org.figuramc.figura.ducks.FiguraEntityRenderStateExtension;
 import org.figuramc.figura.gui.FiguraToast;
 import org.figuramc.figura.gui.widgets.lists.AvatarList;
@@ -239,6 +240,11 @@ public class AvatarManager {
         return user == null ? null : user.getMainAvatar();
     }
 
+    // the user object Figura shows for this player (not one made elsewhere for the same id)
+    public static boolean isLoadedUser(UserData user) {
+        return LOADED_USERS.get(user.id) == user;
+    }
+
     // get all main loaded avatars
     public static List<Avatar> getLoadedAvatars() {
         List<Avatar> list = new ArrayList<>();
@@ -351,6 +357,17 @@ public class AvatarManager {
             return;
 
         FETCHED_USERS.add(id);
+
+        // plugin mode: others come from the server channel only
+        if (ServerPlugin.skipFetch(id))
+            return;
+        // and the own avatar of a player without the backend is the one in the channel
+        if (ServerPlugin.canUpload() && FiguraMod.isLocal(id) && !NetworkStuff.isConnected()) {
+            ServerPlugin.Channel channel = ServerPlugin.channel;
+            if (channel != null)
+                channel.loadOwn();
+            return;
+        }
 
         if (EntityUtils.checkInvalidPlayer(id)) {
             FiguraMod.debug("Voiding userdata for " + id);

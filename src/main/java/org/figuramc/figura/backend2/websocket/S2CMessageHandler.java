@@ -78,6 +78,14 @@ public class S2CMessageHandler {
 
     private static void event(ByteBuffer bytes) {
         UUID uuid = new UUID(bytes.getLong(), bytes.getLong());
+        // plugin mode: the avatar shown for another player is the channel one; the bridge
+        // takes the new backend avatar into the channel instead
+        if (org.figuramc.figura.backend2.ServerPlugin.active() && !org.figuramc.figura.FiguraMod.isLocal(uuid)) {
+            org.figuramc.figura.backend2.ServerPlugin.Channel channel = org.figuramc.figura.backend2.ServerPlugin.channel;
+            if (channel != null)
+                channel.backendChanged(uuid);
+            return;
+        }
         AvatarManager.reloadAvatar(uuid);
     }
 

@@ -13,6 +13,7 @@ import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
 import org.figuramc.figura.backend2.NetworkStuff;
+import org.figuramc.figura.backend2.ServerPlugin;
 import org.figuramc.figura.utils.FiguraText;
 import org.figuramc.figura.utils.MathUtils;
 import org.figuramc.figura.utils.ui.UIHelper;
@@ -70,7 +71,8 @@ public class StatusWidget implements FiguraWidget, FiguraTickable, GuiEventListe
         status += script << 4;
         scriptError = script == 1 ? avatar.errorText.copy() : null;
 
-        int backend = NetworkStuff.backendStatus;
+        // plugin mode: avatars go through the server, so the lamp is green while the plugin works
+        int backend = ServerPlugin.active() ? 3 : NetworkStuff.backendStatus;
         status += backend << 6;
 
         String dc = NetworkStuff.disconnectedReason;
@@ -132,8 +134,15 @@ public class StatusWidget implements FiguraWidget, FiguraTickable, GuiEventListe
             text.append("\n\n").append(FiguraText.of("gui.status.reason")).append("\n• ").append(scriptError);
 
         // get backend disconnect reason
-        if (i == 3 && disconnectedReason != null)
+        if (i == 3 && disconnectedReason != null && !ServerPlugin.active())
             text.append("\n\n").append(FiguraText.of("gui.status.reason")).append("\n• ").append(disconnectedReason);
+
+        // what the server plugin and the official backend are doing
+        if (i == 3 && ServerPlugin.active()) {
+            text.append("\n\n").append(FiguraText.of("gui.status.backend.plugin", ServerPlugin.version()));
+            text.append("\n• ").append(FiguraText.of("gui.status.backend.bridges", ServerPlugin.bridges()));
+            text.append("\n• ").append(FiguraText.of("gui.status.backend.official." + NetworkStuff.backendStatus));
+        }
 
         return text;
     }

@@ -6,6 +6,18 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
 - Figura Share bridge from a licensed client (official avatars and pings handed to offline players): needs a licensed
   account in the test; the offline side (Paper 26.3 + FiguraShareBridge, two clients) passed in 1.5.10.
 - Simple Voice Chat groups (StaticSound) are registered since 1.5.9 but were not tried with a real group.
+- Plugin mode with a licensed client (1.5.18 + FiguraShareBridge 2.1.0), needs a licensed account: the bridge count
+  on the wardrobe lamp, backend avatars of others really not applied (ServerPlugin.blocks / skipFetch), bridge pings
+  of a player with plain Figura played once on the bridge itself and once on the others (runBackendPingHere and the
+  client dedupe), EVENT from the backend re-bridging a changed avatar (onBackendChanged), a licensed player's Upload
+  going to both the backend and the channel.
+- Server switch behind a proxy (Velocity): JOIN fires again and the handshake starts over; not tried with a proxy.
+- Bridging for players who have the mod but uploaded nothing (plugin 2.1 allows it until the owner uploads): any
+  client with figurashare.bridge (default true) can put an avatar under such a name. Same trust as before for players
+  without the mod; if it matters, make figurashare.bridge default false or require the target's hello to say
+  "backend connected".
+- Removed avatars: the plugin forgets a delete (clients keep it in memory), so a bridge that joins later can bring a
+  removed official avatar back; a ban covers that.
 
 Frame rate, from the JFR of the heavy crowd on Vulkan after 1.5.12 (frame 5.0 ms: game thread 3.3 ms busy, 1.4 ms
 waiting for workers; workers: Lua ~45%, part matrices and the customization stack ~20%, vertices ~15%):
@@ -144,3 +156,20 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   AdaptiveCrowdTest's thin check read 0 because the crowd stood still and physBone writes matrices: the crowd now
   turns side to side and script-set matrices count (physBone at half rate 0.97 of full motion). Far crowd layout
   for the A/B: -Pfiguratest.far=1 (rows at 12, 32, 52 blocks), mode 15; heavy far crowd on Vulkan 219 -> 237 fps.
+- 1.5.16 - 1.5.18 with FiguraShareBridge 2.1.0, plugin mode. Handshake (HELLO 40 / WELCOME 41 / BRIDGES 42, protocol
+  1) on join and on every JOIN after a proxy switch, four tries, no answer = old plugin as before. In plugin mode
+  (org.figuramc.figura.backend2.ServerPlugin) every avatar and ping of others comes from the channel: servedByFigura
+  is false, AvatarManager.fetchBackend skips others, late backend answers are dropped (ServerPlugin.blocks in
+  getUser/getAvatar), backend EVENTs for others only re-bridge, backend pings of mod users are skipped (they come
+  through the plugin) and of plain Figura users run once with the dedupe. Own avatar only on Upload (wardrobe button
+  active with the channel too; backend and channel both when reachable; Delete removes from both); checkOwnAvatar and
+  the unequip removal are gone. Without the backend the own avatar comes back from the channel (setAvatarNoFetch),
+  with the old plugin too. Plugin: owner flag in the file (FGS3, FGS2 still read), list tail with owner names, a bridge
+  never overwrites an owner file (checked again before writing); avatar downloads through Outbox, 512 KB/s per player
+  and 4 MB/s total; messages-per-second 40 (old configs with 20 migrated, config-version 2); /figurashare status shows
+  clients in plugin mode, bridges by name, owner files, the queue. Bridge: skips owner files and removed hashes, uses
+  only what the backend gave it in plugin mode, backs off 5 min after a refused upload. Wardrobe lamp green in plugin
+  mode with plugin version, bridges, official backend state; F3 "Network:" line. Tested on a local Paper 26.3
+  (start.sh, rcon.py) with two fullrun -Pshare clients, plugin 2.1.0 and 2.0.0: handshake,
+  try-on not leaking, Upload, the other's avatar, pings 1:1, owner file refused to another client, own avatar back
+  from the channel after a reset.

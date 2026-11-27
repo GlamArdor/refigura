@@ -16,8 +16,6 @@
 	"figurashare.option.local_folder": "Папка вместо репозитория",
 	"figurashare.option.local_folder.tooltip": "Отладочный режим: канал берётся из указанной папки, сеть не используется. Пусто — обычная работа через Codeberg",
 
-	"figurashare.option.publish": "Выкладывать свой аватар",
-	"figurashare.option.publish.tooltip": "Свой аватар уезжает в канал сразу после смены",
 
 	"figurashare.option.bridge": "Работать мостом",
 	"figurashare.option.bridge.tooltip": "Только для лицензионных: перекладывать в канал аватары, которые Figura скачала с официального бэкенда, чтобы их видели остальные",
@@ -31,8 +29,8 @@
 	"figurashare.option.sync_now": "Синхронизировать сейчас",
 	"figurashare.option.sync_now.tooltip": "Перечитать канал целиком, не дожидаясь очередной проверки",
 
-	"figurashare.option.publish_now": "Перезалить свой аватар",
-	"figurashare.option.publish_now.tooltip": "Выложить свой аватар заново, даже если он не менялся",
+	"figurashare.option.publish_now": "Загрузить свой аватар",
+	"figurashare.option.publish_now.tooltip": "То же, что «Загрузить» в гардеробе Figura: надетый аватар уходит на сервер. Примерка остаётся у вас",
 
 	"figurashare.hint.commands": "Действия доступны командами: /figurashare sync, /figurashare publish, /figurashare reload",
 

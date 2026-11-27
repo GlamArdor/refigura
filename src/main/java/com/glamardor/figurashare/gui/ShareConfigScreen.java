@@ -83,7 +83,6 @@ public class ShareConfigScreen extends Screen {
         option("local_folder", textField("local_folder", config.localFolder, value -> config.localFolder = value));
 
         section("publish");
-        option("publish", toggle("publish", () -> config.publish, value -> config.publish = value));
         option("bridge", toggle("bridge", () -> config.bridge, value -> config.bridge = value));
         option("bridge_period", slider("bridge_period", config.bridgeSeconds, 15, 300,
                 value -> config.bridgeSeconds = Math.round(value),

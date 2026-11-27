@@ -10,6 +10,7 @@ import org.figuramc.figura.avatar.AvatarManager;
 import org.figuramc.figura.avatar.local.LocalAvatarFetcher;
 import org.figuramc.figura.avatar.local.LocalAvatarLoader;
 import org.figuramc.figura.backend2.NetworkStuff;
+import org.figuramc.figura.backend2.ServerPlugin;
 import org.figuramc.figura.config.Configs;
 import org.figuramc.figura.gui.FiguraToast;
 import org.figuramc.figura.gui.widgets.*;
@@ -82,7 +83,10 @@ public class WardrobeScreen extends AbstractPanelScreen {
             try {
                 LocalAvatarLoader.loadAvatar(null, null);
             } catch (Exception ignored) {}
-            NetworkStuff.uploadAvatar(avatar);
+            // the backend if reachable, and the server channel when the server has the plugin
+            if (NetworkStuff.isConnected())
+                NetworkStuff.uploadAvatar(avatar);
+            uploadToServer(avatar);
             AvatarList.selectedEntry = null;
         }));
         upload.setActive(false);
@@ -99,8 +103,15 @@ public class WardrobeScreen extends AbstractPanelScreen {
         }));
 
         // delete
-        addRenderableWidget(delete = new Button(buttX + 24, buttY, 24, 24, 0, 0, 24, new FiguraIdentifier("textures/gui/delete.png"), 72, 24, FiguraText.of("gui.wardrobe.delete.tooltip"), button ->
-                NetworkStuff.deleteAvatar(null))
+        addRenderableWidget(delete = new Button(buttX + 24, buttY, 24, 24, 0, 0, 24, new FiguraIdentifier("textures/gui/delete.png"), 72, 24, FiguraText.of("gui.wardrobe.delete.tooltip"), button -> {
+                    if (NetworkStuff.isConnected())
+                        NetworkStuff.deleteAvatar(null);
+                    if (ServerPlugin.canUpload()) {
+                        ServerPlugin.channel.delete();
+                        if (!NetworkStuff.isConnected())
+                            FiguraToast.sendToast(FiguraText.of("backend.delete_success"));
+                    }
+                })
         );
         delete.setActive(false);
 
@@ -236,6 +247,26 @@ public class WardrobeScreen extends AbstractPanelScreen {
         motdWidget.visible = motdWidget.getHeight() > 48;
     }
 
+    private static void uploadToServer(Avatar avatar) {
+        if (avatar == null || avatar.nbt == null || !ServerPlugin.canUpload())
+            return;
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            net.minecraft.nbt.NbtIo.writeCompressed(avatar.nbt, out);
+            boolean backend = NetworkStuff.isConnected();
+            ServerPlugin.channel.upload(out.toByteArray(), ok -> {
+                if (ok)
+                    AvatarManager.localUploaded = true;
+                // with the backend its own toast already tells how the upload went
+                if (!backend)
+                    FiguraToast.sendToast(FiguraText.of(ok ? "backend.upload_success" : "backend.upload_error"),
+                            ok ? FiguraToast.ToastType.DEFAULT : FiguraToast.ToastType.ERROR);
+            });
+        } catch (Exception e) {
+            FiguraMod.LOGGER.error("", e);
+        }
+    }
+
     @Override
     public void tick() {
         // children tick
@@ -246,7 +277,7 @@ public class WardrobeScreen extends AbstractPanelScreen {
 
         // backend buttons
         Avatar avatar = null;
-        upload.setActive(NetworkStuff.canUpload()
+        upload.setActive((NetworkStuff.canUpload() || ServerPlugin.canUpload())
                         && !AvatarManager.localUploaded
                         && (avatar = AvatarManager.getAvatarForPlayer(FiguraMod.getLocalPlayerUUID())) != null
                         && avatar.nbt != null
@@ -258,7 +289,7 @@ public class WardrobeScreen extends AbstractPanelScreen {
                         ? FiguraText.of("gui.wardrobe.upload.errored", avatar.errorText).withStyle(ChatFormatting.RED)
                         : FiguraText.of("gui.wardrobe.upload.tooltip")
         );
-        delete.setActive(NetworkStuff.isConnected() && AvatarManager.localUploaded);
+        delete.setActive((NetworkStuff.isConnected() || ServerPlugin.canUpload()) && AvatarManager.localUploaded);
 
         updateMotdWidget();
     }

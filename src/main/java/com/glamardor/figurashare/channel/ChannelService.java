@@ -65,13 +65,8 @@ public final class ChannelService {
     private final Map<UUID, long[]> restores = new ConcurrentHashMap<>();
     /** Кому аватар возвращать перестали: за него кто-то тянет в другую сторону. */
     private final java.util.Set<UUID> conflicted = ConcurrentHashMap.newKeySet();
-    /** Хеш нашего аватара, который уже выложен. */
+    /** Хеш нашего аватара, который загружен в канал. */
     private volatile String publishedHash = "";
-    private volatile long lastNoAvatarLog;
-    private volatile boolean warnedAboutRemoved;
-    private volatile long nextPublishRetry;
-    /** Когда заметили, что своего аватара не стало. Ноль — он на месте. */
-    private volatile long ownAvatarGoneSince;
 
     private long nextPoll;
     private volatile long nextBridge;
@@ -111,7 +106,93 @@ public final class ChannelService {
             refreshList();
             applyForOnlinePlayers();
             dropVanished();
+            if (wantOwn)
+                loadOwnNow();
         });
+    }
+
+    // -- режим плагина -- //
+
+    /** Свою модель надо показать из канала, как только она там появится. */
+    private volatile boolean wantOwn;
+    /** Мост не смог залить модель: ник -> когда пробовать снова. */
+    private final Map<String, Long> bridgeBackoff = new ConcurrentHashMap<>();
+
+    /**
+     * Плагин ответил на рукопожатие (или режим кончился со сменой сервера). Игровой поток.
+     *
+     * С этого момента всё чужое берём только из канала: аватары, которые Figura уже успела
+     * скачать с бэкенда, снимаем, и на их место встают модели из канала.
+     */
+    public void onPluginMode(boolean on) {
+        if (!on) {
+            wantOwn = false;
+            return;
+        }
+        UUID self = AvatarBridge.localPlayerId();
+        forEachOnlinePlayer((nickname, id) -> {
+            if (id.equals(self) || AvatarBridge.hasOurAvatar(id) || !AvatarBridge.hasAvatar(id))
+                return;
+            org.figuramc.figura.backend2.ServerPlugin.skipFetch(id);
+            AvatarBridge.forget(id);
+        });
+        ensureOwn();
+        submit(() -> {
+            refreshList();
+            applyForOnlinePlayers();
+        });
+        nextBridge = 0;                       // мосту есть что делать прямо сейчас
+    }
+
+    /**
+     * Своя модель у игрока без бэкенда: Figura её не найдёт (спросила ещё до того, как
+     * сервер объявил канал), поэтому берём из канала. Примерку не трогаем. Игровой поток.
+     */
+    public void ensureOwn() {
+        if (!AvatarBridge.backendConnected() && org.figuramc.figura.avatar.AvatarManager.localUploaded
+                && AvatarBridge.ownAvatar() == null)
+            loadOwn();
+    }
+
+    /** Показать себе свою модель из канала. */
+    public void loadOwn() {
+        wantOwn = true;
+        submit(this::loadOwnNow);
+    }
+
+    private void loadOwnNow() {
+        String nickname = ownNickname();
+        String file = storage.fileName(nickname);
+        if (!remote.containsKey(file))
+            return;                           // ещё не пришёл список или в канале ничего нет
+        wantOwn = false;
+        if (AvatarBridge.ownAvatar() != null)
+            return;                           // игрок уже что-то надел сам
+        try {
+            byte[] sealed = storage.get(file);
+            if (sealed == null)
+                return;
+            Envelope envelope = Envelope.unpack(sealed);
+            if (!Crypto.sameNickname(envelope.nickname(), nickname) || !envelope.signatureValid())
+                return;
+            if (moderation.isRemoved(nickname, Crypto.hash(envelope.avatar())))
+                return;
+            String hash = Crypto.hash(envelope.avatar());
+            AvatarBridge.applyOwn(envelope.avatar(), () -> {
+                publishedHash = hash;
+                FiguraShare.LOGGER.info("Свой аватар взят из канала ({} КБ)", envelope.avatar().length / 1024);
+            });
+        } catch (Exception e) {
+            lastError = e.getMessage();
+            FiguraShare.LOGGER.warn("Не взять свой аватар из канала: {}", e.getMessage());
+        }
+    }
+
+    /** Бэкенд сказал, что игрок надел другой аватар: мост заберёт новый при следующем обходе. */
+    public void onBackendChanged(UUID id) {
+        AvatarBridge.forgetRequest(id);
+        bridgeBackoff.clear();
+        nextBridge = Math.min(nextBridge, System.currentTimeMillis() + 2000L);
     }
 
     /**
@@ -157,8 +238,6 @@ public final class ChannelService {
             nextBridge = now + Math.max(15, config.bridgeSeconds) * 1000L;
             submit(this::runBridge);
         }
-        if (config.publish)
-            checkOwnAvatar();
     }
 
     /**
@@ -291,6 +370,9 @@ public final class ChannelService {
      * У пиратского клиента связи с бэкендом нет — там мы по-прежнему показываем всех.
      */
     private static boolean servedByFigura(UUID id) {
+        // в режиме плагина Figura чужих не показывает вовсе: все приходят из канала
+        if (org.figuramc.figura.backend2.ServerPlugin.active())
+            return false;
         return id != null && id.version() == 4 && AvatarBridge.backendConnected();
     }
 
@@ -358,8 +440,8 @@ public final class ChannelService {
         });
         FiguraShare.LOGGER.info("Сервер снял запрет с {}", nickname);
         if (Crypto.sameNickname(nickname, ownNickname())) {
-            publishedHash = "";               // теперь можно выложить свой аватар заново
-            say("Запрет снят, ваш аватар снова уходит в канал");
+            publishedHash = "";
+            say("Запрет снят, аватар можно снова загрузить в гардеробе Figura");
         }
         onAvatarChanged(nickname);
     }
@@ -388,10 +470,11 @@ public final class ChannelService {
         });
         FiguraShare.LOGGER.info("Сервер снял аватар {}: {}", nickname, reason);
         if (itsMe) {
-            publishedHash = "";               // переоденется — выложим заново
+            publishedHash = "";
+            Minecraft.getInstance().execute(() -> org.figuramc.figura.avatar.AvatarManager.localUploaded = false);
             say("Администрация сняла вашу модель"
                     + (reason == null || reason.isBlank() ? "" : ": " + reason)
-                    + ". Остальным она больше не видна, наденьте другую");
+                    + ". Остальным она больше не видна, загрузите другую");
         }
     }
 
@@ -404,7 +487,7 @@ public final class ChannelService {
         FiguraShare.LOGGER.info("Сервер вернул модели игроку {}", nickname);
         if (Crypto.sameNickname(nickname, ownNickname())) {
             publishedHash = "";
-            say("Ограничение снято, ваша модель снова уходит остальным");
+            say("Ограничение снято, модель можно снова загрузить в гардеробе Figura");
         }
         onAvatarChanged(nickname);
     }
@@ -527,7 +610,8 @@ public final class ChannelService {
             // То, что пришло с официального бэкенда, всегда свежее — не трогаем.
             // Но аватар, который мы сами же поставили из канала, Figura тоже показывает
             // как «загруженный», и без этой оговорки смена аватара до игроков не доезжала.
-            if (!servedAvatars.containsKey(id) && AvatarBridge.hasBackendAvatar(id))
+            if (!servedAvatars.containsKey(id) && AvatarBridge.hasBackendAvatar(id)
+                    && !org.figuramc.figura.backend2.ServerPlugin.active())
                 return;
         }
 
@@ -603,74 +687,45 @@ public final class ChannelService {
 
     // -- публикация своего аватара -- //
 
-    private void checkOwnAvatar() {
-        if (moderation.isBanned(ownNickname()))
-            return;                           // запрещено — не выкладываем
-        byte[] avatar = AvatarBridge.ownAvatar();
-        if (avatar == null) {
-            forgetOwnAvatar();
-            // раз в минуту напоминаем в лог: чаще всего это значит, что аватар просто не надет
-            if (System.currentTimeMillis() - lastNoAvatarLog > 60_000) {
-                lastNoAvatarLog = System.currentTimeMillis();
-                FiguraShare.LOGGER.info("Свой аватар не найден: в мире {}, в сессии {} — публиковать нечего",
-                        AvatarBridge.localPlayerId(), AvatarBridge.sessionId());
-            }
+    /**
+     * Кнопка «Загрузить» в гардеробе Figura.
+     *
+     * Свой аватар уходит в канал только так, как в Figura на бэкенд: примерка остаётся
+     * у себя. Раньше в канал уезжало всё, что надето, и остальные видели каждую примерку.
+     */
+    public void upload(byte[] avatar, java.util.function.Consumer<Boolean> done) {
+        if (moderation.isBanned(ownNickname())) {
+            say("Администрация запретила вам пользоваться Figura"
+                    + (moderation.reason(ownNickname()).isBlank() ? "" : ": " + moderation.reason(ownNickname())));
+            Minecraft.getInstance().execute(() -> done.accept(false));
             return;
         }
-        ownAvatarGoneSince = 0;
         String hash = Crypto.hash(avatar);
-        if (hash.equals(publishedHash) || System.currentTimeMillis() < nextPublishRetry)
-            return;
-        // эту модель у нас сняли: выкладывать её обратно бессмысленно — остальные
-        // всё равно не покажут, а канал будет дёргаться туда-сюда
         if (moderation.isRemoved(ownNickname(), hash)) {
-            publishedHash = hash;
-            if (!warnedAboutRemoved) {
-                warnedAboutRemoved = true;
-                say("Эту модель сняла администрация: остальным она не видна. Наденьте другую");
-            }
+            say("Эту модель сняла администрация: остальным она не видна. Загрузите другую");
+            Minecraft.getInstance().execute(() -> done.accept(false));
             return;
         }
-        warnedAboutRemoved = false;
-        publishedHash = hash;
-        submit(() -> publish(avatar, false));
+        wantOwn = false;                      // своё уже надето, из канала брать нечего
+        submit(() -> {
+            boolean ok = publish(avatar, false);
+            if (ok)
+                publishedHash = hash;
+            Minecraft.getInstance().execute(() -> done.accept(ok));
+        });
     }
 
-    /**
-     * Аватар сняли — убираем модель и у остальных.
-     *
-     * Раньше снятие не работало вовсе: файл оставался в хранилище, и человек продолжал
-     * ходить в снятой модели на глазах у всех, причём и после перезахода.
-     *
-     * Не спешим: Figura отдаёт пустоту и в обычных случаях, например пока перезагружает
-     * аватар. Поэтому ждём четверть минуты и убираем, только если до этого нам было
-     * что убирать — то есть в этой сессии мы что-то уже выкладывали.
-     */
-    private void forgetOwnAvatar() {
-        if (publishedHash.isEmpty())
-            return;
-
-        long now = System.currentTimeMillis();
-        if (ownAvatarGoneSince == 0) {
-            ownAvatarGoneSince = now;
-            return;
-        }
-        if (now - ownAvatarGoneSince < 15_000)
-            return;
-
-        ownAvatarGoneSince = 0;
+    /** Кнопка «Удалить» в гардеробе: модель уходит из канала, остальные её больше не видят. */
+    public void deleteOwn() {
         String nickname = ownNickname();
-        String previous = publishedHash;
         publishedHash = "";
         submit(() -> {
             String file = storage.fileName(nickname);
             try {
-                storage.delete(file, remote.get(file), nickname + " (снял сам)");
-                FiguraShare.LOGGER.info("Аватар снят, модель убрана из хранилища");
-                say("Модель снята: остальные её больше не видят");
+                storage.delete(file, remote.get(file), nickname + " (удалил сам)");
+                FiguraShare.LOGGER.info("Своя модель убрана из канала");
             } catch (Exception e) {
                 lastError = e.getMessage();
-                publishedHash = previous;
                 FiguraShare.LOGGER.warn("Не убрать свою модель: {}", e.getMessage());
             }
         });
@@ -689,11 +744,16 @@ public final class ChannelService {
             say("Свой аватар не загружен. Надень его в Figura и повтори");
             return;
         }
-        publishedHash = Crypto.hash(avatar);
-        submit(() -> publish(avatar, true));
+        String hash = Crypto.hash(avatar);
+        submit(() -> {
+            if (publish(avatar, true)) {
+                publishedHash = hash;
+                Minecraft.getInstance().execute(() -> org.figuramc.figura.avatar.AvatarManager.localUploaded = true);
+            }
+        });
     }
 
-    private void publish(byte[] avatar, boolean announce) {
+    private boolean publish(byte[] avatar, boolean announce) {
         String nickname = ownNickname();
         try {
             Envelope envelope = Envelope.create(nickname, avatar, identity);
@@ -708,15 +768,12 @@ public final class ChannelService {
             FiguraShare.LOGGER.info("Свой аватар выложен в канал ({} КБ)", sealed.length / 1024);
             if (announce)
                 say("Аватар выложен, " + (sealed.length / 1024) + " КБ. Остальные увидят его в течение минуты");
+            return true;
         } catch (Exception e) {
             lastError = e.getMessage();
             FiguraShare.LOGGER.warn("Не выложить свой аватар: {}", e.getMessage());
-            // не считаем аватар выложенным: через полминуты попробуем ещё раз,
-            // иначе одна сетевая заминка оставила бы игрока без публикации до смены аватара
-            publishedHash = "";
-            nextPublishRetry = System.currentTimeMillis() + 30_000;
-            if (announce)
-                say("Не удалось выложить аватар: " + e.getMessage() + ". Повторю через полминуты");
+            say("Не удалось выложить аватар: " + e.getMessage());
+            return false;
         }
     }
 
@@ -729,6 +786,9 @@ public final class ChannelService {
             refreshList();
         waitingForBackend = false;
 
+        boolean pluginMode = org.figuramc.figura.backend2.ServerPlugin.active();
+        ServerStorage server = server();
+        long now = System.currentTimeMillis();
         forEachOnlinePlayer((nickname, id) -> {
             if (id.version() != 4)
                 return;                       // у пиратов на бэкенде ничего нет
@@ -736,8 +796,19 @@ public final class ChannelService {
                 return;                       // себя публикуем отдельно
             if (moderation.isBanned(nickname))
                 return;                       // запрещённого в канал не тащим
+            String file = storage.fileName(nickname);
+            if (server != null && server.ownerFile(file))
+                return;                       // игрок залил модель сам: она главнее пересказа
+            // старый плагин за игроков с модом заливать не даёт, и каждая попытка была бы зря
+            if (!pluginMode && ChannelBadges.hasMod(id))
+                return;
+            Long backoff = bridgeBackoff.get(Crypto.normalize(nickname));
+            if (backoff != null && now < backoff)
+                return;
 
-            byte[] avatar = AvatarBridge.loadedAvatar(id);
+            // в режиме плагина Figura держит для игрока модель из канала, а не с бэкенда:
+            // её пересказывать бессмысленно, берём то, что бэкенд отдал нам лично
+            byte[] avatar = pluginMode ? null : AvatarBridge.loadedAvatar(id);
             if (avatar == null)
                 avatar = AvatarBridge.requestedAvatar(id);
             if (avatar == null) {
@@ -748,11 +819,15 @@ public final class ChannelService {
                 return;                       // заберём, когда ответ придёт
             }
 
-            String file = storage.fileName(nickname);
             String hash = Crypto.hash(avatar);
             String bridgeKey = "bridge:" + Crypto.normalize(nickname);
             if (hash.equals(applied.get(bridgeKey)))
                 return;
+            // эту модель сняла администрация: обратно в канал её не несём
+            if (moderation.isRemoved(nickname, hash)) {
+                applied.put(bridgeKey, hash);
+                return;
+            }
 
             try {
                 // в канале уже может лежать ровно этот же аватар — перезаливать нельзя:
@@ -766,12 +841,13 @@ public final class ChannelService {
                             applied.put(bridgeKey, hash);
                             return;
                         }
-                        // файл подписан не нами — значит его выложил либо сам игрок,
-                        // либо другой мост. Своё всегда авторитетнее ретрансляции,
-                        // поэтому перезаписываем только явно устаревшее
+                        // старый плагин не говорит, кто залил файл: не нами подписанный мог
+                        // выложить сам игрок, поэтому перезаписываем только явно устаревшее.
+                        // Плагин 2.1 файлы владельцев помечает (они отсеяны выше), а чужой
+                        // пересказ другого моста, который расходится с бэкендом, устарел
                         boolean ours = java.util.Arrays.equals(current.publicKey(), identity.publicKey());
                         boolean stale = System.currentTimeMillis() - current.timestamp() > STALE_RELAY_MS;
-                        if (!ours && !stale) {
+                        if (!ours && !stale && !pluginMode) {
                             applied.put(bridgeKey, hash);
                             return;
                         }
@@ -783,10 +859,14 @@ public final class ChannelService {
                         "bridge " + nickname + " by " + ownNickname()
                                 + " [" + identity.fingerprint() + "]");
                 applied.put(bridgeKey, hash);
+                bridgeBackoff.remove(Crypto.normalize(nickname));
                 com.glamardor.figurashare.net.ShareNet.avatarChanged(nickname);
                 FiguraShare.LOGGER.info("Мост переложил в канал аватар {}", nickname);
             } catch (Exception e) {
                 lastError = e.getMessage();
+                // не долбим сервер той же заливкой каждый обход: ждём пять минут
+                // или вести с бэкенда, что игрок переоделся
+                bridgeBackoff.put(Crypto.normalize(nickname), System.currentTimeMillis() + 5 * 60_000L);
                 FiguraShare.LOGGER.warn("Мост не смог переложить {}: {}", nickname, e.getMessage());
             }
         });
@@ -943,6 +1023,7 @@ public final class ChannelService {
         StringBuilder sb = new StringBuilder();
         sb.append("Файлов в канале: ").append(remote.size())
                 .append(", показано аватаров: ").append(appliedContent.size()).append('\n');
+        sb.append("Режим: ").append(modeLine()).append('\n');
         sb.append("Мост: ").append(AvatarBridge.backendConnected() ? "доступен" : "нет связи с бэкендом Figura")
                 .append(", синхронизация: ")
                 .append(lastSync == 0 ? "не было" : ((System.currentTimeMillis() - lastSync) / 1000) + " с назад");
@@ -955,13 +1036,14 @@ public final class ChannelService {
     public String status() {
         StringBuilder sb = new StringBuilder();
         sb.append("Канал: ").append(storage.describe()).append('\n');
+        sb.append("Режим: ").append(modeLine()).append('\n');
         sb.append("Файлов в канале: ").append(remote.size()).append('\n');
         sb.append("Показано аватаров: ").append(appliedContent.size()).append('\n');
         sb.append("Мой ключ: ").append(identity.fingerprint()).append('\n');
         byte[] own = AvatarBridge.ownAvatar();
         sb.append("Мой аватар: ").append(own == null
                 ? "не найден (надет ли он в Figura?)"
-                : (own.length / 1024) + " КБ, " + (Crypto.hash(own).equals(publishedHash) ? "выложен" : "ещё не выложен"))
+                : (own.length / 1024) + " КБ, " + (Crypto.hash(own).equals(publishedHash) ? "загружен в канал" : "не загружен (кнопка «Загрузить» в гардеробе)"))
                 .append('\n');
         sb.append("Мост: ").append(AvatarBridge.backendConnected() ? "доступен" : "нет связи с бэкендом Figura").append('\n');
         sb.append("Пинги: ").append(pingStatus()).append('\n');
@@ -971,6 +1053,17 @@ public final class ChannelService {
                 .append(lastSync == 0 ? "не было" : ((System.currentTimeMillis() - lastSync) / 1000) + " с назад").append('\n');
         sb.append("Последняя ошибка: ").append(lastError == null ? "нет" : lastError);
         return sb.toString();
+    }
+
+    /** Режим работы: через плагин или по-старому, и сколько на сервере мостов. */
+    private static String modeLine() {
+        if (org.figuramc.figura.backend2.ServerPlugin.active())
+            return "плагин " + org.figuramc.figura.backend2.ServerPlugin.version()
+                    + ", все аватары и пинги из канала, мостов на сервере: " + org.figuramc.figura.backend2.ServerPlugin.bridges()
+                    + (AvatarBridge.backendConnected() ? " (я тоже мост)" : "");
+        return com.glamardor.figurashare.net.ShareNet.linked()
+                ? "старый плагин без рукопожатия, лицензионных показывает Figura"
+                : "плагина нет, всё как в Figura";
     }
 
     /** Состояние моста пингов: есть ли на сервере плагин и сколько через него прошло. */
@@ -1034,12 +1127,14 @@ public final class ChannelService {
                         : ", список игроков с модом не получен (нет плагина?)")
                 .append('\n');
         sb.append("Пинги: ").append(pingStatus()).append('\n');
+        sb.append("Режим: ").append(modeLine()).append('\n');
 
         sb.append("Игроки:").append('\n');
         forEachOnlinePlayer((name, id) -> sb.append("  ").append(name)
                 .append(" v").append(id.version())
                 .append(ChannelBadges.has(id) ? " [значок]" : "")
                 .append(remote.containsKey(storage.fileName(name)) ? " [есть в канале]" : " [нет в канале]")
+                .append(server() != null && server().ownerFile(storage.fileName(name)) ? " [залил сам]" : "")
                 .append(appliedContent.containsKey(Crypto.normalize(name)) ? " [показан из канала]" : "")
                 .append(servedByFigura(id) ? " [показывает Figura]" : "")
                 .append(conflicted.contains(id) ? " [спор за аватар]" : "")

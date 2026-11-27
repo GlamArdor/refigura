@@ -338,7 +338,11 @@ public class NetworkStuff {
                 specialSet.set(i, special.get(i).getAsInt() >= 1);
 
             // clearing the old avatars closes textures: game thread only
-            Minecraft.getInstance().execute(() -> user.loadData(avatars, badgesPair));
+            Minecraft.getInstance().execute(() -> {
+                // plugin mode began while the request was on its way: another player comes from the channel
+                if (!ServerPlugin.blocks(user))
+                    user.loadData(avatars, badgesPair);
+            });
         });
     }
 
@@ -426,7 +430,10 @@ public class NetworkStuff {
             try {
                 CompoundTag nbt = NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
                 CacheAvatarLoader.save(hash, nbt);
-                Minecraft.getInstance().execute(() -> target.loadAvatar(nbt));
+                Minecraft.getInstance().execute(() -> {
+                    if (!ServerPlugin.blocks(target))
+                        target.loadAvatar(nbt);
+                });
             } catch (Exception e) {
                 FiguraMod.LOGGER.error("Failed to load avatar for " + target.id, e);
             }

@@ -27,13 +27,16 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ServerStorage implements Storage {
 
-    private static final long GET_TIMEOUT_SECONDS = 25;
+    // плагин 2.1 отдаёт модели очередью с ограничением скорости: в толпе ответ ждёт дольше
+    private static final long GET_TIMEOUT_SECONDS = 60;
     private static final long PUT_TIMEOUT_SECONDS = 40;
 
     /** Имя файла -> хеш содержимого. Приходит от сервера целиком при каждом изменении. */
     private volatile Map<String, String> index = new HashMap<>();
     /** Имя файла -> ник в том виде, в каком его знает сервер. */
     private volatile Map<String, String> nicknames = new HashMap<>();
+    /** Имена файлов, которые залили сами владельцы (плагин 2.1+): мост их не трогает. */
+    private volatile java.util.Set<String> owned = java.util.Set.of();
     private volatile int revision;
 
     private final Map<String, CompletableFuture<byte[]>> waitingData = new ConcurrentHashMap<>();
@@ -65,7 +68,11 @@ public final class ServerStorage implements Storage {
     // -- то, что присылает сервер -- //
 
     /** Полный список моделей на сервере. */
-    public void onIndex(Map<String, String> listing) {
+    public void onIndex(Map<String, String> listing, java.util.Set<String> owners) {
+        java.util.Set<String> ownedFiles = new java.util.HashSet<>();
+        for (String nickname : owners)
+            ownedFiles.add(fileName(nickname));
+        owned = ownedFiles;
         Map<String, String> byFile = new HashMap<>();
         Map<String, String> names = new HashMap<>();
         listing.forEach((nickname, hash) -> {
@@ -100,7 +107,13 @@ public final class ServerStorage implements Storage {
         waitingPut.clear();
         index = new HashMap<>();
         nicknames = new HashMap<>();
+        owned = java.util.Set.of();
         revision++;
+    }
+
+    /** Модель залил сам игрок, а не мост. */
+    public boolean ownerFile(String name) {
+        return owned.contains(name);
     }
 
     // -- обычные действия с хранилищем -- //

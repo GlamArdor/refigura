@@ -16,8 +16,6 @@
 	"figurashare.option.local_folder": "Folder instead of repository",
 	"figurashare.option.local_folder.tooltip": "Debug mode: the channel is read from this folder, no network involved. Empty means the normal Codeberg channel",
 
-	"figurashare.option.publish": "Share my avatar",
-	"figurashare.option.publish.tooltip": "Your avatar goes to the channel as soon as you change it",
 
 	"figurashare.option.bridge": "Act as a bridge",
 	"figurashare.option.bridge.tooltip": "Licensed accounts only: relay avatars Figura downloaded from the official backend so everyone else can see them",
@@ -31,8 +29,8 @@
 	"figurashare.option.sync_now": "Sync now",
 	"figurashare.option.sync_now.tooltip": "Re-read the whole channel without waiting for the next check",
 
-	"figurashare.option.publish_now": "Re-upload my avatar",
-	"figurashare.option.publish_now.tooltip": "Publish your avatar again even if it has not changed",
+	"figurashare.option.publish_now": "Upload my avatar",
+	"figurashare.option.publish_now.tooltip": "Same as Upload in the Figura wardrobe: the avatar you have on goes to the server. Trying avatars on stays with you",
 
 	"figurashare.hint.commands": "Actions are available as commands: /figurashare sync, /figurashare publish, /figurashare reload",
 

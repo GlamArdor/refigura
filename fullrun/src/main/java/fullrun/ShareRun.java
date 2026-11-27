@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
+import org.figuramc.figura.backend2.ServerPlugin;
 import org.figuramc.figura.permissions.PermissionManager;
 import org.figuramc.figura.permissions.Permissions;
 
@@ -86,6 +87,30 @@ final class ShareRun {
 		Player peer = other;
 		lines.add("other player: " + peer.getName().getString() + " " + peer.getUUID() + " after " + (System.currentTimeMillis() - start) + " ms");
 		FiguraFullRun.on(mc, () -> PermissionManager.setDefaultFor(peer.getUUID(), Permissions.Category.MAX));
+		lines.add("plugin mode: " + ServerPlugin.active() + ", plugin " + ServerPlugin.version() + ", bridges " + ServerPlugin.bridges()
+				+ ", can upload " + ServerPlugin.canUpload() + " | " + ServerPlugin.describe());
+
+		// trying on stays local: nothing of the other's should come before they press Upload
+		Thread.sleep(10_000);
+		Avatar early = AvatarManager.getLoadedAvatar(peer.getUUID());
+		lines.add("other's avatar before any upload: " + (early == null ? "none (ok)" : early.name));
+		// the Upload button of the wardrobe
+		boolean[] uploaded = {false, false};
+		FiguraFullRun.on(mc, () -> {
+			Avatar own = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+			byte[] bytes = com.glamardor.figurashare.channel.AvatarBridge.toBytes(own.nbt);
+			ServerPlugin.channel.upload(bytes, ok -> {
+				uploaded[0] = true;
+				uploaded[1] = ok;
+				if (ok)
+					AvatarManager.localUploaded = true;
+			});
+		});
+		start = System.currentTimeMillis();
+		while (!uploaded[0] && System.currentTimeMillis() - start < 60_000)
+			Thread.sleep(250);
+		lines.add("upload: " + (uploaded[0] ? (uploaded[1] ? "ok" : "failed") : "no answer") + " after " + (System.currentTimeMillis() - start) + " ms");
+		FiguraFullRun.write();
 		Avatar theirs = null;
 		start = System.currentTimeMillis();
 		while (System.currentTimeMillis() - start < 120_000 && ((theirs = AvatarManager.getLoadedAvatar(peer.getUUID())) == null || !theirs.loaded))
@@ -101,6 +126,35 @@ final class ShareRun {
 			lines.add(String.format(Locale.ROOT, "t+%2ds own: %s | other's: %s", (round + 1) * 5, stored(own, OWN), stored(their, OTHER)));
 			FiguraFullRun.write();
 		}
+		// a bridge must not overwrite a file its owner uploaded: try it on the other's
+		if (first) {
+			byte[] own = com.glamardor.figurashare.channel.AvatarBridge.ownAvatar();
+			String peerName = peer.getName().getString();
+			try {
+				com.glamardor.figurashare.FiguraShareClient.service().server().putFor(peerName, own);
+				lines.add("overwrite of " + peerName + "'s own file: ACCEPTED (wrong)");
+			} catch (Exception e) {
+				lines.add("overwrite of " + peerName + "'s own file: refused (" + e.getMessage() + ")");
+			}
+			FiguraFullRun.write();
+		}
+
+		// the own avatar comes back from the channel, the way a licensed player gets theirs from the backend
+		Avatar before = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+		FiguraFullRun.on(mc, () -> {
+			AvatarManager.clearAvatars(mc.player.getUUID());
+			AvatarManager.localUploaded = true;
+			AvatarManager.getAvatarForPlayer(mc.player.getUUID());
+		});
+		Avatar back = null;
+		start = System.currentTimeMillis();
+		while (System.currentTimeMillis() - start < 60_000 && ((back = AvatarManager.getLoadedAvatar(mc.player.getUUID())) == null || back == before || !back.loaded))
+			Thread.sleep(500);
+		lines.add("own avatar from the channel: " + (back == null ? "none" : back == before ? "still the old object (not cleared?)" : back.name + " loaded=" + back.loaded)
+				+ " after " + (System.currentTimeMillis() - start) + " ms");
+		lines.add("status:\n" + com.glamardor.figurashare.FiguraShareClient.service().debugReport());
+		FiguraFullRun.write();
+
 		FiguraFullRun.on(mc, () -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 		Thread.sleep(1000);
 		FiguraFullRun.shot(mc, "share-" + me + ".png");

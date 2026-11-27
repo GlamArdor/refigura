@@ -8,6 +8,7 @@ import com.glamardor.figurashare.channel.ChannelService;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import org.figuramc.figura.backend2.ServerPlugin;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -52,6 +53,19 @@ public final class ShareNet {
     private static final byte TYPE_DATA_CHUNK = 32;
     private static final byte TYPE_PUT_OK = 33;
     private static final byte TYPE_PUT_FAIL = 34;
+
+    // рукопожатие с плагином 2.1+: ответил – режим плагина, молчит – старый плагин
+    private static final byte TYPE_HELLO = 40;
+    private static final byte TYPE_WELCOME = 41;
+    private static final byte TYPE_BRIDGES = 42;
+    private static final int PROTOCOL = 1;
+    private static final int HELLO_TRIES = 4;
+
+    private static volatile boolean welcomed;
+    private static volatile int helloTries;
+    private static volatile long nextHello;
+    /** Связь с бэкендом, о которой мы сказали плагину в прошлый раз. */
+    private static volatile boolean toldBackend;
 
     /**
      * Размер куска при пересылке модели.
@@ -155,9 +169,101 @@ public final class ShareNet {
         loggedFirstIncoming = false;
         INCOMING.clear();
         INCOMING_LEFT.clear();
+        leavePluginMode();
         ChannelService service = FiguraShareClient.service();
         if (service != null && service.server() != null)
             service.server().reset();
+    }
+
+    // -- рукопожатие -- //
+
+    /**
+     * Вошли на сервер: при первом входе и после каждой смены сервера за прокси.
+     * Прежний сервер мог быть с плагином, новый – без, поэтому всё начинаем заново.
+     */
+    public static void onJoin() {
+        leavePluginMode();
+        helloTries = 0;
+        nextHello = System.currentTimeMillis() + 500;
+    }
+
+    private static void leavePluginMode() {
+        welcomed = false;
+        helloTries = HELLO_TRIES;              // до следующего входа не спрашиваем
+        if (ServerPlugin.active())
+            Minecraft.getInstance().execute(() -> {
+                ServerPlugin.set(false, "", 0);
+                ChannelService service = FiguraShareClient.service();
+                if (service != null)
+                    service.onPluginMode(false);
+            });
+    }
+
+    /**
+     * Каждый тик: спросить плагин, пока не ответит (четыре попытки, дальше считаем,
+     * что плагин старый или его нет), а после ответа – сообщать, когда связь
+     * с бэкендом появилась или пропала: от этого зависит, мост ли мы.
+     */
+    public static void tick() {
+        if (!inGame())
+            return;
+        boolean backend = AvatarBridge.backendConnected();
+        if (welcomed) {
+            if (backend != toldBackend)
+                hello(backend);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (helloTries >= HELLO_TRIES || now < nextHello)
+            return;
+        helloTries++;
+        nextHello = now + 3000L * helloTries;
+        hello(backend);
+        if (helloTries == HELLO_TRIES) {
+            FiguraShare.LOGGER.info("Плагин на сервере не ответил на рукопожатие: {}",
+                    linked() ? "старая версия, работаем по-старому" : "канал не объявлен, плагина нет");
+            // и старый плагин хранит модели: свою показываем из канала, как в режиме плагина
+            ChannelService service = FiguraShareClient.service();
+            if (service != null && linked())
+                Minecraft.getInstance().execute(service::ensureOwn);
+        }
+    }
+
+    private static void hello(boolean backend) {
+        toldBackend = backend;
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(48);
+            DataOutputStream out = new DataOutputStream(bytes);
+            out.writeByte(TYPE_HELLO);
+            out.writeInt(PROTOCOL);
+            out.writeUTF(org.figuramc.figura.FiguraMod.VERSION.toString());
+            out.writeBoolean(backend);
+            out.flush();
+            send(bytes.toByteArray());
+        } catch (Exception e) {
+            logFailure(e);
+        }
+    }
+
+    /** Плагин ответил: включаем режим плагина. Приходит в игровом потоке. */
+    private static void onWelcome(DataInputStream in) throws Exception {
+        int protocol = in.readInt();
+        String version = in.readUTF();
+        int bridges = in.readInt();
+        boolean first = !welcomed;
+        welcomed = true;
+        ServerPlugin.set(true, version, bridges);
+        if (first) {
+            FiguraShare.LOGGER.info("Плагин FiguraShareBridge {} (протокол {}), мостов {}: режим плагина",
+                    version, protocol, bridges);
+            ChannelService service = FiguraShareClient.service();
+            if (service != null)
+                service.onPluginMode(true);
+        }
+    }
+
+    public static boolean welcomed() {
+        return welcomed;
     }
 
     // -- отправка -- //
@@ -220,9 +326,13 @@ public final class ShareNet {
         UUID owner = new UUID(buffer.getLong(), buffer.getLong());
         if (owner.equals(AvatarBridge.localPlayerId()))
             return;
-        // аватар, который показали мы сами, бэкенд Figura пинговать не может:
-        // раз пинг пришёл оттуда, значит игрок лицензионный и пересылать есть смысл
-        if (AvatarBridge.hasOurAvatar(owner))
+        // вне режима плагина аватар, который показали мы сами, бэкенд Figura пинговать
+        // не может: раз пинг пришёл оттуда, значит игрок лицензионный и пересылать есть смысл.
+        // В режиме плагина из канала показаны все, и лицензионные тоже
+        if (!ServerPlugin.active() && AvatarBridge.hasOurAvatar(owner))
+            return;
+        // у кого есть мод, тот шлёт пинги через сервер сам
+        if (ServerPlugin.active() && com.glamardor.figurashare.channel.ChannelBadges.hasMod(owner))
             return;
 
         int id = buffer.getInt();
@@ -247,6 +357,33 @@ public final class ShareNet {
         } catch (Exception e) {
             logFailure(e);
         }
+    }
+
+    /**
+     * Выполнять ли пинг, пришедший с бэкенда Figura.
+     *
+     * Вне режима плагина – да, как в Figura. В режиме плагина пинги чужих аватаров
+     * приходят через сервер: игрок с модом шлёт их туда сам, а за игрока с обычной Figura
+     * их пересылает мост. Себе плагин нашу же пересылку не вернёт, поэтому пинг игрока
+     * без мода выполняем здесь, отметив его, чтобы копия от другого моста не сыграла дважды.
+     */
+    public static boolean runBackendPingHere(java.nio.ByteBuffer buffer) {
+        if (!ServerPlugin.active())
+            return true;
+        UUID owner = new UUID(buffer.getLong(), buffer.getLong());
+        if (owner.equals(AvatarBridge.localPlayerId()))
+            return true;                        // свой пинг, вернувшийся с бэкенда
+        if (com.glamardor.figurashare.channel.ChannelBadges.hasMod(owner))
+            return false;                       // придёт через сервер от него самого
+        int id = buffer.getInt();
+        buffer.get();
+        byte[] data = new byte[buffer.remaining()];
+        buffer.get(data);
+        if (!firstCopy(owner, id, data)) {
+            pingsDuplicated.incrementAndGet();
+            return false;
+        }
+        return true;
     }
 
     /** Сказать остальным, что аватар такого-то игрока в канале обновился. */
@@ -353,6 +490,14 @@ public final class ShareNet {
                         return;
                     storage(type, in);
                 }
+                case TYPE_WELCOME -> {
+                    if (SERVER.equals(sender))
+                        onWelcome(in);
+                }
+                case TYPE_BRIDGES -> {
+                    if (SERVER.equals(sender))
+                        ServerPlugin.setBridges(in.readInt());
+                }
                 // всё остальное — решения администрации, и слушаем мы их только от сервера
                 case TYPE_BAN, TYPE_UNBAN, TYPE_DELETE, TYPE_BANLIST, TYPE_CLEANUP, TYPE_UNDELETE, TYPE_MODLIST -> {
                     if (!SERVER.equals(sender)) {
@@ -381,7 +526,14 @@ public final class ShareNet {
                 Map<String, String> listing = new HashMap<>();
                 for (int i = 0; i < count && i < 4096; i++)
                     listing.put(in.readUTF(), in.readUTF());
-                server.onIndex(listing);
+                // хвост от плагина 2.1+: чьи модели залиты самими владельцами
+                java.util.Set<String> owners = new java.util.HashSet<>();
+                if (in.available() >= 4) {
+                    int owned = in.readInt();
+                    for (int i = 0; i < owned && i < 4096; i++)
+                        owners.add(in.readUTF());
+                }
+                server.onIndex(listing, owners);
                 service.onIndex();
             }
             case TYPE_DATA_BEGIN -> {

@@ -62,6 +62,11 @@ public final class ChannelBadges {
         return modListKnown;
     }
 
+    /** У игрока стоит мод (по списку плагина): его пинги и аватар идут через сервер от него самого. */
+    public static boolean hasMod(UUID id) {
+        return id != null && WITH_MOD.contains(id);
+    }
+
     public static int withMod() {
         return WITH_MOD.size();
     }

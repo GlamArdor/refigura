@@ -42,6 +42,7 @@ public class DebugEntryFigura implements DebugScreenEntry {
             }
         }
         lines.add(String.format("Pings per second: ↑%d, ↓%d", NetworkStuff.pingsSent, NetworkStuff.pingsReceived));
+        lines.add("Network: " + org.figuramc.figura.backend2.ServerPlugin.describe());
 
         // crowd control and what the avatars cost
         if (Configs.CROWD_CONTROL.value) {
