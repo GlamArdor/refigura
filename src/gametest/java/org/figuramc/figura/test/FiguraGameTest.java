@@ -83,6 +83,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.finish();
 				return;
 			}
+			if ("natives".equals(System.getProperty("figuratest.only"))) {
+				NativesTest.run(ctx, log, SOURCE);
+				log.finish();
+				return;
+			}
 			if ("mine".equals(System.getProperty("figuratest.only"))) {
 				MineTest.run(ctx, log);
 				log.finish();
@@ -360,7 +365,8 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				long fr0 = org.figuramc.figura.FiguraMod.frames;
 				log.info(String.format(Locale.ROOT, "fps over the window: %.0f", fps(ctx, 15000)));
 				long v1 = org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.BULK_VERTICES.sum() + org.figuramc.figura.model.rendering.buffer.RecordingBufferSource.REPLAYED_VERTICES.sum();
-				log.info("avatar vertices per frame: " + (v1 - v0) / Math.max(1, org.figuramc.figura.FiguraMod.frames - fr0));
+				log.info("avatar vertices per frame: " + (v1 - v0) / Math.max(1, org.figuramc.figura.FiguraMod.frames - fr0)
+						+ ", part batches copied from the frame before so far: " + org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.STATIC_HITS.sum());
 				log.info("profile window to " + java.time.LocalTime.now());
 				{
 					// where the three heaviest avatars spend their worker time, per frame

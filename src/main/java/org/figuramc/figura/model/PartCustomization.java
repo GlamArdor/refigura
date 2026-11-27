@@ -541,6 +541,40 @@ public class PartCustomization {
             size++;
         }
 
+        /** 1.5.19: the pivots-only pass pushes only what it reads (switch for the crowd A/B). */
+        public static boolean PIVOT_PUSH = true;
+
+        /**
+         * A push for the pivots-only matrix pass on the game thread (Avatar.prepareWorkerDraw): that pass reads
+         * only the position and normal matrices (pivots for the layers) and the stack scale (camera parts), so
+         * the colours, uv matrix, textures and render types are not carried. The worker's full pass after it
+         * pushes every entry again in full.
+         */
+        public void pushPivot(PartCustomization customization) {
+            if (NO_POOL || !LIGHT_PUSH || !PIVOT_PUSH) {
+                push(customization);
+                return;
+            }
+            if (size == stack.length)
+                stack = java.util.Arrays.copyOf(stack, size * 2);
+            PartCustomization entry = stack[size];
+            if (entry == null)
+                entry = stack[size] = new PartCustomization();
+            PartCustomization top = stack[size - 1];
+            entry.partType = top.partType;
+            entry.positionMatrix.set(top.positionMatrix);
+            entry.positionMatrix.rightMultiply(customization.positionMatrix);
+            entry.normalMatrix.set(top.normalMatrix);
+            if (!customization.normalMatrix.isIdentity())
+                entry.normalMatrix.rightMultiply(customization.normalMatrix);
+            entry.stackScale.set(top.stackScale);
+            FiguraVec3 s = customization.stackScale;
+            if (s.x != 1 || s.y != 1 || s.z != 1)
+                entry.stackScale.multiply(s);
+            entry.needsMatrixRecalculation = false;
+            size++;
+        }
+
         public void pop() {
             if (size <= 0)
                 throw new IndexOutOfBoundsException("pop of an empty customization stack");

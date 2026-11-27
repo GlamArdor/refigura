@@ -311,8 +311,28 @@ public final class RecordingBufferSource implements FiguraBufferSource {
     private record Segment(RenderType renderType, int start) {
     }
 
-    private final class Recorder implements VertexConsumer {
+    private final class Recorder implements VertexConsumer, RawVertexSink {
         private int base = -1;
+
+        @Override
+        public int vertexMark() {
+            return vertexCount;
+        }
+
+        @Override
+        public void copyOut(int from, int to, int[] dst) {
+            System.arraycopy(data, from * STRIDE, dst, 0, (to - from) * STRIDE);
+        }
+
+        @Override
+        public void appendRaw(int[] src, int vertices) {
+            int need = (vertexCount + vertices) * STRIDE;
+            if (need > data.length)
+                data = Arrays.copyOf(data, Math.max(need, data.length * 2));
+            System.arraycopy(src, 0, data, vertexCount * STRIDE, vertices * STRIDE);
+            vertexCount += vertices;
+            base = -1;
+        }
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {

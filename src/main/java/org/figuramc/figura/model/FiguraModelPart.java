@@ -71,6 +71,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     @LuaWhitelist
     @LuaFieldDoc("model_part.mid_render")
     public LuaFunction midRender; // before pushing
+    /** Equal to the renderer's stamp while this part is on its pivot path (FiguraRenderer.onPivotPath). */
+    public int pivotPathStamp;
     @LuaWhitelist
     @LuaFieldDoc("model_part.post_render")
     public LuaFunction postRender; // after children

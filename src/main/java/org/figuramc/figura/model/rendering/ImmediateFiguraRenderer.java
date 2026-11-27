@@ -592,7 +592,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         FiguraMod.popPushProfiler("calculatePartMatrices");
         custom.recalculate();
         FiguraMod.popPushProfiler("applyOnStack");
-        customizationStack.push(custom);
+        if (pivotsOnly)
+            customizationStack.pushPivot(custom);
+        else
+            customizationStack.push(custom);
 
         // render extras
         if (thisPassedPredicate) {
@@ -608,7 +611,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 FiguraVec3 pivot = custom.getPivot().copy().add(custom.getOffsetPivot());
                 pivotOffsetter.setPos(pivot);
                 pivotOffsetter.recalculate();
-                customizationStack.push(pivotOffsetter);
+                if (pivotsOnly)
+                    customizationStack.pushPivot(pivotOffsetter);
+                else
+                    customizationStack.push(pivotOffsetter);
 
                 savePivotTransform(part.parentType, customizationStack.peek());
 
@@ -746,6 +752,13 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
     /** Switch for the crowd A/B (1.5.6): pooled vertex batches instead of a lambda with matrix copies per part. */
     public static boolean pooledVertexBatches = true;
+    /** Switch for the crowd A/B (1.5.19): parts that come out the same as last frame copied from then (VertexBuffer.StaticBatch). */
+    public static volatile boolean staticParts = true;
+    /** For tests: batches copied from the frame before. */
+    public static final java.util.concurrent.atomic.LongAdder STATIC_HITS = new java.util.concurrent.atomic.LongAdder();
+    /** Game test: copied batches are also worked out and compared (STATIC_MISMATCHES counts the ones that differ). */
+    public static volatile boolean staticVerify;
+    public static final java.util.concurrent.atomic.LongAdder STATIC_MISMATCHES = new java.util.concurrent.atomic.LongAdder();
 
     private void pushToBufferLambda(int faceCount, VertexData vertexData, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
         int vertCount = faceCount * 4;
@@ -851,8 +864,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 if (list.isEmpty())
                     continue;
                 VertexConsumer consumer = bufferSource.getBuffer(entry.getKey());
-                for (int i = 0, n = list.size(); i < n; i++)
-                    write(list.get(i), consumer);
+                if (staticParts && consumer instanceof org.figuramc.figura.model.rendering.buffer.RawVertexSink sink) {
+                    java.util.IdentityHashMap<List<Vertex>, StaticBatch> cache = primary ? primaryStatic : secondaryStatic;
+                    for (int i = 0, n = list.size(); i < n; i++)
+                        writeCached(list.get(i), consumer, sink, cache);
+                } else {
+                    for (int i = 0, n = list.size(); i < n; i++)
+                        write(list.get(i), consumer);
+                }
                 list.clear(); // the lists stay for the next frame
             }
             if (!primary) {
@@ -864,6 +883,124 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 if (secondaryBatches.size() > 64)
                     secondaryBatches.clear();
             }
+        }
+
+        /**
+         * What a part's vertices of one texture were written from last time, and the ints they came out as. Once a
+         * batch is the same two frames in a row (every number write() reads, the vertex list and its edit count)
+         * its recorded ints are kept, and from the next same frame on they are copied in instead of worked out:
+         * the same inputs give the same ints, so the picture is the same to the bit. Parts that move every
+         * frame only pay for comparing and copying the numbers.
+         */
+        static final class StaticBatch {
+            final double[] key = new double[16 + 9 + 9 + 2];
+            int count, overlay, light, rBits, gBits, bBits, aBits, offsetBits, edits;
+            boolean hasAlpha;
+            int[] box;
+            int[] data;
+            boolean dataValid;
+
+            boolean matches(Batch batch) {
+                if (batch.count != count || batch.overlay != overlay || batch.light != light
+                        || Float.floatToRawIntBits(batch.r) != rBits || Float.floatToRawIntBits(batch.g) != gBits || Float.floatToRawIntBits(batch.b) != bBits
+                        || (batch.a != null) != hasAlpha || batch.a != null && Float.floatToRawIntBits(batch.a) != aBits
+                        || Float.floatToRawIntBits(batch.vertexOffset) != offsetBits || box[0] != edits)
+                    return false;
+                double[] k = key, p = batch.position, n = batch.normal, t = batch.uv;
+                for (int i = 0; i < 16; i++)
+                    if (Double.doubleToRawLongBits(k[i]) != Double.doubleToRawLongBits(p[i]))
+                        return false;
+                for (int i = 0; i < 9; i++)
+                    if (Double.doubleToRawLongBits(k[16 + i]) != Double.doubleToRawLongBits(n[i]) || Double.doubleToRawLongBits(k[25 + i]) != Double.doubleToRawLongBits(t[i]))
+                        return false;
+                return Double.doubleToRawLongBits(k[34]) == Double.doubleToRawLongBits(batch.width) && Double.doubleToRawLongBits(k[35]) == Double.doubleToRawLongBits(batch.height);
+            }
+
+            void remember(Batch batch) {
+                System.arraycopy(batch.position, 0, key, 0, 16);
+                System.arraycopy(batch.normal, 0, key, 16, 9);
+                System.arraycopy(batch.uv, 0, key, 25, 9);
+                key[34] = batch.width;
+                key[35] = batch.height;
+                count = batch.count;
+                overlay = batch.overlay;
+                light = batch.light;
+                rBits = Float.floatToRawIntBits(batch.r);
+                gBits = Float.floatToRawIntBits(batch.g);
+                bBits = Float.floatToRawIntBits(batch.b);
+                hasAlpha = batch.a != null;
+                aBits = hasAlpha ? Float.floatToRawIntBits(batch.a) : 0;
+                offsetBits = Float.floatToRawIntBits(batch.vertexOffset);
+                edits = box[0];
+                dataValid = false;
+            }
+        }
+
+        private final java.util.IdentityHashMap<List<Vertex>, StaticBatch> primaryStatic = new java.util.IdentityHashMap<>(), secondaryStatic = new java.util.IdentityHashMap<>();
+
+        private static void writeCached(Batch batch, VertexConsumer consumer, org.figuramc.figura.model.rendering.buffer.RawVertexSink sink, java.util.IdentityHashMap<List<Vertex>, StaticBatch> cache) {
+            StaticBatch cached = cache.get(batch.vertices);
+            if (cached == null) {
+                int[] box = editBoxOf(batch.vertices, batch.count);
+                if (box == null) {
+                    // vertices shared with another list: edits there would not show here, never cached
+                    write(batch, consumer);
+                    return;
+                }
+                cached = new StaticBatch();
+                cached.box = box;
+                cache.put(batch.vertices, cached);
+                cached.remember(batch);
+                write(batch, consumer);
+                return;
+            }
+            if (!cached.matches(batch)) {
+                cached.remember(batch);
+                write(batch, consumer);
+                return;
+            }
+            if (cached.dataValid) {
+                STATIC_HITS.increment();
+                if (staticVerify) {
+                    // game test: worked out anyway and compared int for int with the copy
+                    int from = sink.vertexMark();
+                    write(batch, consumer);
+                    int[] now = new int[cached.data.length];
+                    sink.copyOut(from, sink.vertexMark(), now);
+                    if (!java.util.Arrays.equals(now, cached.data))
+                        STATIC_MISMATCHES.increment();
+                    return;
+                }
+                sink.appendRaw(cached.data, batch.count);
+                return;
+            }
+            // the same as last frame: keep what it comes out as this time
+            int from = sink.vertexMark();
+            write(batch, consumer);
+            int to = sink.vertexMark();
+            if (to - from == batch.count) {
+                int need = batch.count * org.figuramc.figura.model.rendering.buffer.RawVertexSink.stride();
+                if (cached.data == null || cached.data.length != need)
+                    cached.data = new int[need];
+                sink.copyOut(from, to, cached.data);
+                cached.dataValid = true;
+            }
+        }
+
+        /** The edit counter all vertices of the list share, given to them now if they have none; null if they are mixed. */
+        private static int[] editBoxOf(List<Vertex> vertices, int count) {
+            int n = Math.min(count, vertices.size());
+            int[] box = n > 0 ? vertices.get(0).editBox : null;
+            if (box == null)
+                box = new int[1];
+            for (int i = 0; i < n; i++) {
+                Vertex v = vertices.get(i);
+                if (v.editBox == null)
+                    v.editBox = box;
+                else if (v.editBox != box)
+                    return null;
+            }
+            return box;
         }
 
         // the same arithmetic as FiguraVec4/FiguraVec3.transform in the lambda path, in doubles

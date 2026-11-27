@@ -41,8 +41,22 @@ public class VanillaModelPart extends VanillaPart {
         this.provider = provider;
     }
 
+    /** The part last found and the model it was found in: save, the transforms and restore ask several times a frame. */
+    private record Found(EntityModel<?> model, ModelPart part) {
+    }
+
+    private volatile Found found;
+
     private ModelPart getPart(EntityModel<?> model) {
-        return provider == null ? null : provider.apply(model);
+        if (provider == null)
+            return null;
+        Found last = found;
+        if (last != null && last.model == model)
+            return last.part;
+        // the providers read final fields of the model, so the answer stays the same for that model
+        ModelPart part = provider.apply(model);
+        found = new Found(model, part);
+        return part;
     }
 
     @Override

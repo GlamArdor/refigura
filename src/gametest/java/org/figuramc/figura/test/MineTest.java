@@ -83,6 +83,11 @@ final class MineTest {
 			return;
 		}
 		log.info(dirs.size() + " avatar folders under " + root);
+		// -Pfiguratest.mineverify: Java library functions compared call by call with the libraries' Lua (lua.natives)
+		boolean verify = System.getProperty("figuratest.mineverify") != null;
+		org.figuramc.figura.lua.natives.NativeLibraries.verify = verify;
+		org.figuramc.figura.lua.FiguraLuaRuntime.testRandomSeed = verify ? 1L : null;
+		org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.staticVerify = verify;
 
 		// no chat in the pictures: chat lines of the previous avatar's script would count as a difference
 		ctx.runOnClient(mc -> mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN));
@@ -180,6 +185,14 @@ final class MineTest {
 				log.info("plain-only " + name + ": error only on the original path: " + errors[1]);
 			}
 		}
+		if (verify) {
+			org.figuramc.figura.lua.natives.NativeLibraries.verify = false;
+			org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.staticVerify = false;
+			long hits = org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.STATIC_HITS.sum(), bad = org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.STATIC_MISMATCHES.sum();
+			log.check("static parts: " + hits + " copied batches worked out again, " + bad + " differ", bad == 0 && hits > 0);
+			log.check("verify: " + org.figuramc.figura.lua.natives.NativeLibraries.verified + " library calls compared with their Lua, "
+					+ org.figuramc.figura.lua.natives.NativeLibraries.mismatches + " differ", org.figuramc.figura.lua.natives.NativeLibraries.mismatches == 0);
+		}
 		log.check(String.format("%d avatars: %d run in both, %d fail in both (the avatar itself), %d only with the fork, %d only on the original path, %d not built%s",
 				dirs.size(), same, both, onlyFork, onlyPlain, notBuilt, shots ? ", " + looksDifferent + " look different" : ""), onlyFork == 0);
 	}
@@ -187,7 +200,7 @@ final class MineTest {
 	/** Everything the fork switches at runtime, all on or all off. */
 	private static void setFork(ClientGameTestContext ctx, boolean on) {
 		// -Pfiguratest.mineplain=compiled,bridge,...: only these are off on the original path (finding the one that breaks)
-		String only = System.getProperty("figuratest.mineplain", "workers,shortcuts,bridge,strings,batches,pool,cape,compiled");
+		String only = System.getProperty("figuratest.mineplain", "workers,shortcuts,bridge,strings,batches,pool,cape,compiled,natives,static");
 		java.util.function.Predicate<String> sw = k -> on || !only.contains(k);
 		ctx.runOnClient(mc -> {
 			org.figuramc.figura.config.Configs.PARALLEL_AVATARS.value = sw.test("workers");
@@ -198,6 +211,8 @@ final class MineTest {
 			org.figuramc.figura.model.PartCustomization.PartCustomizationStack.NO_POOL = !sw.test("pool");
 			Avatar.capeOnWorker = sw.test("cape");
 			org.figuramc.figura.lua.FiguraLuaRuntime.compileScripts = sw.test("compiled");
+			org.figuramc.figura.lua.natives.NativeLibraries.enabled = sw.test("natives");
+			org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.staticParts = sw.test("static");
 		});
 	}
 

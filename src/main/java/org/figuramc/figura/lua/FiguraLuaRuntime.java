@@ -66,11 +66,33 @@ public class FiguraLuaRuntime {
     private final Map<String, Varargs> loadedScripts = new HashMap<>();
     private final Stack<String> loadingScripts = new Stack<>();
     public final LuaTypeManager typeManager = new LuaTypeManager();
+    /** Extra chunk arguments of script files swapped for Java versions of known libraries (lua.natives). */
+    private final Map<String, LuaValue[]> nativeChunkArgs = new HashMap<>();
+    /** How many script files of this avatar run with Java versions of library functions. */
+    public int nativeLibraries;
+    /** vec and math.clamp as the sandbox made them, for the Java library functions to see they were not replaced. */
+    public LuaValue sandboxVec, sandboxClamp;
+
+    /** For game tests comparing two copies of one avatar: math.random of every new runtime starts from this seed. */
+    public static volatile Long testRandomSeed;
+
+    /** A global of this avatar's scripts, read like a script reads it. */
+    public LuaValue global(LuaValue name) {
+        return userGlobals.get(name);
+    }
 
     public FiguraLuaRuntime(Avatar avatar, Map<String, String> scripts) {
         this.owner = avatar;
         this.compiled = compileScripts && org.figuramc.figura.config.Configs.COMPILE_LUA.value && !avatar.isHost && !readsCallStack(scripts);
         this.scripts.putAll(scripts);
+        for (Map.Entry<String, String> script : scripts.entrySet()) {
+            org.figuramc.figura.lua.natives.NativeLibraries.Rewrite rewrite = org.figuramc.figura.lua.natives.NativeLibraries.rewrite(this, script.getValue());
+            if (rewrite != null) {
+                this.scripts.put(script.getKey(), rewrite.source());
+                nativeChunkArgs.put(script.getKey(), rewrite.chunkArgs());
+                nativeLibraries++;
+            }
+        }
 
         // Each user gets their own set of globals as well.
         userGlobals.load(new JseBaseLib());
@@ -92,6 +114,10 @@ public class FiguraLuaRuntime {
         setUser(null);
 
         loadExtraLibraries();
+        if (testRandomSeed != null)
+            userGlobals.get("math").get("randomseed").call(LuaValue.valueOf(testRandomSeed));
+        sandboxVec = userGlobals.get("vec");
+        sandboxClamp = userGlobals.get("math").get("clamp");
 
         LuaTable figuraMetatables = new LuaTable();
         typeManager.dumpMetatables(figuraMetatables);
@@ -379,7 +405,10 @@ public class FiguraLuaRuntime {
         // load
         String directory = PathUtils.computeSafeString(path.getParent());
         String fileName = PathUtils.computeSafeString(path.getFileName());
-        Varargs value = loadChunk(src, name).invoke(LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName)));
+        LuaValue[] nativeArgs = nativeChunkArgs.get(name);
+        Varargs chunkArgs = nativeArgs == null ? LuaValue.varargsOf(LuaValue.valueOf(directory), LuaValue.valueOf(fileName))
+                : LuaValue.varargsOf(new LuaValue[]{LuaValue.valueOf(directory), LuaValue.valueOf(fileName), nativeArgs[0], nativeArgs[1]});
+        Varargs value = loadChunk(src, name).invoke(chunkArgs);
         if (value == LuaValue.NIL)
             value = LuaValue.TRUE;
 

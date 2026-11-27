@@ -19,15 +19,17 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
 - Removed avatars: the plugin forgets a delete (clients keep it in memory), so a bridge that joins later can bring a
   removed official avatar back; a ban covers that.
 
-Frame rate, from the JFR of the heavy crowd on Vulkan after 1.5.12 (frame 5.0 ms: game thread 3.3 ms busy, 1.4 ms
-waiting for workers; workers: Lua ~45%, part matrices and the customization stack ~20%, vertices ~15%):
-- Native helpers for the libraries in most avatars (GSAnimBlend, EZAnims, physBone, SquAPI): the same functions in
-  Java, swapped in when a script file is byte-for-byte a known version. physBone midRender is half of a heavy job.
-- Parts whose matrices did not change since the last frame (no animation, no script, same pose): keep their
-  encoded vertices in model space and only transform them; most of a model is static between frames.
-- Game thread with a light crowd (2.9 of 3.6 ms per frame): the pivots-only pass and the own avatar's matrix pass
-  (customization stack push ~5%), vanilla's CustomFeatureRenderer.buildGroup for many small avatar submits (~3%),
-  tick events (executeAll ~2%).
+Frame rate, after 1.5.19 (JFR of the light crowd on Vulkan, game thread):
+- More libraries in Java (lua.natives): GSAnimBlend, EZAnims, SquAPI, swinging_physics are in most avatars but
+  have many versions each (see the counts in the 1.5.19 notes); physBone was 3 render texts for 8 file versions.
+  Same rule: a known file by SHA-256, the Java function answers false and the Lua one runs whenever anything is
+  not as the library makes it, verified call by call in the game test (natives, mine -Pfiguratest.mineverify).
+- Vanilla's RenderTypeFeatureRenderer.Group.getOrAddDraw looks draws up with ArrayList.indexOf, and
+  PreparedRenderType.equals compares texture lists (~1.5% of the game thread with 24 avatars): equal render
+  types of avatars as one instance would end the search at the identity check.
+- Two copies of the same avatar with stiff physBone springs part by themselves within some ticks (Lua on both,
+  interpreted too, -Pfiguratest.nativesbothlua): something per entity differs between two RemotePlayers in the
+  same place; harmless, but the reason is unknown.
 
 How to measure: `tools/testdata.sh` (and `tools/testdata.sh heavy`) fill the test crowds; `tools/bench.sh <commit>
 <mode> [gl|vulkan] [testdata|testdata-heavy]` measures any version on them, alone and steady. Do not compare a mode
@@ -36,6 +38,18 @@ A/B now alternates the order every round. OpenGL fps swing by +-10% between runs
 steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores).
 
 ## Done
+- 1.5.19: physBoneAPI's physBoneRender in Java (lua.natives, setting Built-in Libraries, on): 8 known file
+  versions by SHA-256, rewritten in the runtime's copy only (same lines, the library's function kept as a local
+  for anything unexpected), the same FiguraVec3/FiguraMat4 calls in the same order, Lua instructions still paid.
+  Game test natives (heavy crowd): 288449 calls compared with the Lua function on the same inputs, 0 differ;
+  part functions 2.76 -> 0.75 ms/frame over 38 avatars. Static parts: a batch that is the same as last frame
+  (every number write() reads, the vertex list, a per-list edit counter in Vertex) is copied from the ints
+  recorded then; 4011533 copies worked out again in the test, 0 differ. Game thread: pivot path as a stamp
+  field instead of an identity set, pivots-only pass pushes only matrices and stack scale, vanilla model parts
+  looked up once per model. Vulkan, 3 rounds: heavy crowd 225 -> 253 fps (slowest job 0.94 -> 0.73 ms),
+  normal crowd 339 -> 337 (noise: 3 physBone avatars, the game thread changes do not show).
+  Measured: in the recovered avatars physBone comes in 9 versions (67 avatars), GSAnimBlend ~15 (170),
+  EZAnims ~10 (148), SquAPI ~15 (243 + 168 inlined), swinging_physics ~8 (246).
 - 1.0.1: LuaJ without a lock per instruction (scripts ~1.7x faster under the instruction limit), fewer
   per-part lookups when drawing; keys to block / reload the player in sight and reload all avatars, button
   in Performance; F3 shows crowd numbers and the heaviest avatars; Russian strings for the fork's settings.

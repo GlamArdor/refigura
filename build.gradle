@@ -125,7 +125,14 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.held")) systemProperty "figuratest.held", findProperty("figuratest.held")
 	if (findProperty("figuratest.blink")) systemProperty "figuratest.blink", findProperty("figuratest.blink")
 	if (findProperty("figuratest.blinktrust")) systemProperty "figuratest.blinktrust", findProperty("figuratest.blinktrust")
+	if (findProperty("figuratest.nativesonly")) systemProperty "figuratest.nativesonly", findProperty("figuratest.nativesonly")
+	if (findProperty("figuratest.nativesperf")) systemProperty "figuratest.nativesperf", "true"
+	if (findProperty("figuratest.nativesbothlua")) systemProperty "figuratest.nativesbothlua", "true"
+	if (findProperty("figuratest.nativesinterp")) systemProperty "figuratest.nativesinterp", "true"
+	if (findProperty("figuratest.nativesserial")) systemProperty "figuratest.nativesserial", "true"
+	if (findProperty("figuratest.nativeticks")) systemProperty "figuratest.nativeticks", findProperty("figuratest.nativeticks")
 	if (findProperty("figuratest.minethin")) systemProperty "figuratest.minethin", "true"
+	if (findProperty("figuratest.mineverify")) systemProperty "figuratest.mineverify", "true"
 	if (findProperty("figuratest.mineshots")) systemProperty "figuratest.mineshots", "true"
 	if (findProperty("figuratest.mineseries")) systemProperty "figuratest.mineseries", "true"
 	if (findProperty("figuratest.mineplain")) systemProperty "figuratest.mineplain", findProperty("figuratest.mineplain")

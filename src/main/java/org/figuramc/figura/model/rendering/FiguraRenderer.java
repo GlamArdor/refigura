@@ -172,36 +172,40 @@ public abstract class FiguraRenderer {
     }
 
     private volatile Boolean hasPivots;
-    /** Parts that are pivots or have one below them: what a pivots-only matrix pass has to walk. */
-    private volatile java.util.Set<FiguraModelPart> pivotPath = java.util.Set.of();
+    /**
+     * Parts that are pivots or have one below them (what a pivots-only matrix pass has to walk) carry this stamp
+     * in FiguraModelPart.pivotPathStamp: a field read per child instead of an identity hash lookup (1.5.19).
+     */
+    private volatile int pivotStamp;
+    private static final java.util.concurrent.atomic.AtomicInteger PIVOT_STAMPS = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Whether any part is a pivot (items, armor, parrots... are placed by it), cached until the parts change. */
     public boolean hasPivotParts() {
         Boolean known = hasPivots;
         if (known == null) {
-            java.util.Set<FiguraModelPart> path = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-            if (root != null)
-                collectPivotPath(root, path);
-            pivotPath = path;
-            hasPivots = known = !path.isEmpty();
+            int stamp = PIVOT_STAMPS.incrementAndGet();
+            boolean any = root != null && collectPivotPath(root, stamp);
+            pivotStamp = stamp;
+            hasPivots = known = any;
         }
         return known;
     }
 
     public boolean onPivotPath(FiguraModelPart part) {
-        return pivotPath.contains(part);
+        int stamp = pivotStamp;
+        return stamp != 0 && part.pivotPathStamp == stamp;
     }
 
     public void invalidatePivots() {
         hasPivots = null;
     }
 
-    private static boolean collectPivotPath(FiguraModelPart part, java.util.Set<FiguraModelPart> path) {
+    private static boolean collectPivotPath(FiguraModelPart part, int stamp) {
         boolean any = part.parentType.isPivot;
         for (FiguraModelPart child : part.children)
-            any |= collectPivotPath(child, path);
+            any |= collectPivotPath(child, stamp);
         if (any)
-            path.add(part);
+            part.pivotPathStamp = stamp;
         return any;
     }
 
