@@ -31,6 +31,15 @@ final class PingToggleTest {
 		return null;
 	}
 
+	private static void markChildren(net.minecraft.nbt.CompoundTag tag, String name) {
+		for (net.minecraft.nbt.Tag c : tag.getListOrEmpty("chld")) {
+			net.minecraft.nbt.CompoundTag child = (net.minecraft.nbt.CompoundTag) c;
+			if (name.equals(tag.getStringOr("name", "")))
+				child.putBoolean("vsb", false);
+			markChildren(child, name);
+		}
+	}
+
 	static void run(ClientGameTestContext ctx, TestLog log) {
 		Path dir = Path.of(System.getProperty("figuratest.ping"));
 		String ping = System.getProperty("figuratest.pingname");
@@ -44,6 +53,19 @@ final class PingToggleTest {
 			Avatar a = AvatarManager.getLoadedAvatar(mc.player.getUUID());
 			return a != null && a.loaded && a.luaRuntime != null;
 		}, 1200);
+		if (System.getProperty("figuratest.pingold") != null) {
+			// the avatar as ReFigura before 1.5.22 built it: children of a hidden group hidden themselves too
+			ctx.runOnClient(mc -> {
+				net.minecraft.nbt.CompoundTag nbt = AvatarManager.getLoadedAvatar(mc.player.getUUID()).nbt.copy();
+				markChildren(nbt.getCompoundOrEmpty("models"), partName);
+				AvatarManager.setAvatarNoFetch(mc.player.getUUID(), nbt);
+			});
+			ctx.waitFor(mc -> {
+				Avatar a = AvatarManager.getLoadedAvatar(mc.player.getUUID());
+				return a != null && a.loaded && a.luaRuntime != null;
+			}, 1200);
+			ctx.waitTicks(20);
+		}
 		log.info("nbt of " + partName + ": " + ctx.computeOnClient(mc -> findTag(AvatarManager.getLoadedAvatar(mc.player.getUUID()).nbt.getCompoundOrEmpty("models"), partName)));
 		ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 		ctx.waitTicks(40);

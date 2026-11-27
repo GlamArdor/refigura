@@ -105,8 +105,17 @@ public class FiguraModelPartReader {
         ArrayList<FiguraModelPart> children = new ArrayList<>(0);
         if (partCompound.contains("chld")) {
             ListTag listTag = partCompound.getListOrEmpty("chld");
-            for (Tag tag : listTag)
-                children.add(read(owner, (CompoundTag) tag, textureSets, smoothNormals, formatVersion));
+            boolean hidden = !partCompound.getBooleanOr("vsb", true);
+            for (Tag tag : listTag) {
+                CompoundTag child = (CompoundTag) tag;
+                // ReFigura before 1.5.22 kept a child's vsb equal to its group's, which pins the child hidden when
+                // the script shows the group; the original parser never writes that pair, so it is safe to drop
+                if (hidden && !child.getBooleanOr("vsb", true)) {
+                    child = child.copy();
+                    child.remove("vsb");
+                }
+                children.add(read(owner, child, textureSets, smoothNormals, formatVersion));
+            }
         }
 
         FiguraModelPart result = new FiguraModelPart(

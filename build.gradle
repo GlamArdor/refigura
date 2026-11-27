@@ -124,6 +124,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.reload")) systemProperty "figuratest.reload", findProperty("figuratest.reload")
 	if (findProperty("figuratest.ping")) systemProperty "figuratest.ping", findProperty("figuratest.ping")
 	if (findProperty("figuratest.pingname")) systemProperty "figuratest.pingname", findProperty("figuratest.pingname")
+	if (findProperty("figuratest.pingold")) systemProperty "figuratest.pingold", "true"
 	if (findProperty("figuratest.pingpart")) systemProperty "figuratest.pingpart", findProperty("figuratest.pingpart")
 	if (findProperty("figuratest.held")) systemProperty "figuratest.held", findProperty("figuratest.held")
 	if (findProperty("figuratest.blink")) systemProperty "figuratest.blink", findProperty("figuratest.blink")
