@@ -227,7 +227,9 @@ public final class UIHelper {
         pose.translate(x, y);
         pose.scale(scale, scale); // Scale positions and normals, necessary as of 1.20.5
 
-        Avatar avatar = AvatarManager.getAvatar(entity);
+        // a copy of the local player in a screen (Emotecraft's emote previews) wears the player's avatar
+        boolean ownPreview = org.figuramc.figura.avatar.GuiPreviews.isOwnPreview(entity);
+        Avatar avatar = ownPreview ? AvatarManager.getAvatar(Minecraft.getInstance().player) : AvatarManager.getAvatar(entity);
         if (RenderUtils.vanillaModelAndScript(avatar) && !avatar.luaRuntime.renderer.getRootRotationAllowed()) {
             yRot = yaw;
         }
@@ -259,7 +261,7 @@ public final class UIHelper {
         EntityRenderDispatcher entityRenderDispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         EntityRenderer<? super LivingEntity, LivingEntityRenderState> entityRenderer = (EntityRenderer<? super LivingEntity, LivingEntityRenderState>) entityRenderDispatcher.getRenderer(entity);
         LivingEntityRenderState entityRenderState = entityRenderer.createRenderState();
-        entityRenderer.extractRenderState(entity, entityRenderState,1.0F);
+        entityRenderer.extractRenderState(entity, entityRenderState,1.0F); // marks own previews (EntityRendererMixin)
 
         GuiEntityRenderState state = new GuiEntityRenderState(entityRenderState, offset, quaternion, quaternion3, x1, y1, x2, y2, scale/entity.getScale(), ((GuiGraphicsAccessor)gui).figura$getScissorStack().peek());
         ((GuiEntityRenderStateExtension)(Object)state).setRenderMode(renderMode);

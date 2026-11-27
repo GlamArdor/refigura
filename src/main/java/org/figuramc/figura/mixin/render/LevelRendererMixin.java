@@ -80,7 +80,7 @@ public abstract class LevelRendererMixin {
         Integer entityId = ((FiguraEntityRenderStateExtension) state).figura$getEntityId();
         if (entityId == null || minecraft.level == null)
             return;
-        Entity entity = minecraft.level.getEntity(entityId);
+        Entity entity = org.figuramc.figura.avatar.GuiPreviews.entityById(entityId);
         float tickDelta = ((FiguraEntityRenderStateExtension) state).figura$getTickDelta();
         Vec3 cameraPos = levelRenderState.cameraRenderState.pos;
         FiguraSubmitter.submit(collector, avatar, state, (av, s, buffer) -> {

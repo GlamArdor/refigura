@@ -14,4 +14,7 @@ public interface FiguraEntityRenderStateExtension {
     Object figura$getAvatar();
     long figura$getAvatarFrame();
     void figura$setAvatar(Object avatar, long frame);
+    /** The mannequin this state was extracted from when it is a copy of the local player in a screen (avatar.GuiPreviews). */
+    Object figura$getGuiPreview();
+    void figura$setGuiPreview(Object mannequin);
 }

@@ -66,7 +66,7 @@ public abstract class CapeLayerMixin extends RenderLayer<AvatarRenderState, Play
         fakeCloak.loadPose(realCloak.storePose());
 
         // REFERENCED FROM CODE IN CapeLayer (CapeFeatureRenderer for Yarn), logic now in ClientAvatarState
-        AbstractClientPlayer entity = (AbstractClientPlayer) (Minecraft.getInstance().level.getEntity(playerRenderState.id));
+        AbstractClientPlayer entity = (AbstractClientPlayer) (org.figuramc.figura.avatar.GuiPreviews.entityById(playerRenderState.id));
         float tickDelta = ((FiguraEntityRenderStateExtension)playerRenderState).figura$getTickDelta();
 
         ClientAvatarStateAccessor entityState = (ClientAvatarStateAccessor) entity.avatarState();

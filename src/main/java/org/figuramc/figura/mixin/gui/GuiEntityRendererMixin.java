@@ -53,10 +53,12 @@ public abstract class GuiEntityRendererMixin extends PictureInPictureRenderer<Gu
     @Inject(method = "renderToTexture(Lnet/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V", at = @At(value = "HEAD"))
     private void setPaperDollMode(GuiEntityRenderState guiEntityRenderState, PoseStack poseStack, SubmitNodeCollector collector, CallbackInfo ci) {
         UIHelper.paperdoll = true;
+        org.figuramc.figura.avatar.GuiPreviews.drawing(org.figuramc.figura.avatar.GuiPreviews.previewOf(guiEntityRenderState.renderState()));
     }
 
     @Inject(method = "renderToTexture(Lnet/minecraft/client/renderer/state/gui/pip/GuiEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;)V", at = @At(value = "TAIL"))
     private void disablePaperDollMode(GuiEntityRenderState guiEntityRenderState, PoseStack poseStack, SubmitNodeCollector collector, CallbackInfo ci) {
         UIHelper.paperdoll = false;
+        org.figuramc.figura.avatar.GuiPreviews.drawing(null);
     }
 }

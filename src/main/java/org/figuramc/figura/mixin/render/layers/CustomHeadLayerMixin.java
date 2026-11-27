@@ -98,7 +98,7 @@ public abstract class CustomHeadLayerMixin<S extends LivingEntityRenderState, M 
                 SkullBlockRendererAccessor.setItem(itemStack);
                 Integer id = ((FiguraEntityRenderStateExtension)entityState).figura$getEntityId();
                 if (id != null && Minecraft.getInstance().level != null)
-                    SkullBlockRendererAccessor.setEntity(Minecraft.getInstance().level.getEntity(id));
+                    SkullBlockRendererAccessor.setEntity(org.figuramc.figura.avatar.GuiPreviews.entityById(id));
                 SkullBlockRendererAccessor.setRenderMode(SkullBlockRendererAccessor.SkullRenderMode.HEAD);
 
                 Avatar skullAvatar = SkullBlockRendererHelper.resolveAvatar(entityState.wornHeadProfile != null ? entityState.wornHeadProfile : (itemStack != null ? itemStack.get(DataComponents.PROFILE) : null));
@@ -136,8 +136,8 @@ public abstract class CustomHeadLayerMixin<S extends LivingEntityRenderState, M 
         if (stack != null)
             SkullBlockRendererAccessor.setItem(stack);
         Integer id = ((FiguraEntityRenderStateExtension)livingEntityRenderState).figura$getEntityId();
-        if (id != null && Minecraft.getInstance().level != null && Minecraft.getInstance().level.getEntity(id) != null)
-            SkullBlockRendererAccessor.setEntity(Minecraft.getInstance().level.getEntity(id));
+        if (id != null && Minecraft.getInstance().level != null && org.figuramc.figura.avatar.GuiPreviews.entityById(id) != null)
+            SkullBlockRendererAccessor.setEntity(org.figuramc.figura.avatar.GuiPreviews.entityById(id));
         SkullBlockRendererAccessor.setRenderMode(SkullBlockRendererAccessor.SkullRenderMode.HEAD);
 
         Avatar skullAvatar = SkullBlockRendererHelper.resolveAvatar(livingEntityRenderState.wornHeadProfile != null ? livingEntityRenderState.wornHeadProfile : (stack != null ? stack.get(DataComponents.PROFILE) : null));

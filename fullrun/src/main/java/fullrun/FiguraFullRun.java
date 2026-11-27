@@ -78,6 +78,11 @@ public final class FiguraFullRun implements ClientModInitializer {
 			}
 			lines.add("own avatar ready after " + (System.currentTimeMillis() - loadStart) + " ms");
 			lines.add("own avatar: " + (mine == null ? "none" : mine.name + " loaded=" + mine.loaded + " error=" + mine.scriptError));
+			if (System.getProperty("fullrun.emotes") != null && mine != null && mine.loaded) {
+				EmotesRun.run(mc, lines);
+				on(mc, mc::stop);
+				return;
+			}
 			if (look != null) {
 				on(mc, () -> {
 					mc.options.pauseOnLostFocus = false;

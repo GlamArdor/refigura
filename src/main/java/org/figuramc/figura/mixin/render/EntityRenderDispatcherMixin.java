@@ -68,7 +68,7 @@ public class EntityRenderDispatcherMixin {
         Integer entityId = ((FiguraEntityRenderStateExtension)entityRenderState).figura$getEntityId();
         if (entityId == null)
             return;
-        Entity entity = Minecraft.getInstance().level.getEntity(entityId);
+        Entity entity = org.figuramc.figura.avatar.GuiPreviews.entityById(entityId);
         if (entity == null)
             return;
         Entity owner = entity.getFirstPassenger();

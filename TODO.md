@@ -19,17 +19,30 @@ Work list for the fork, taken from the top. Done items move to the bottom with t
 - Removed avatars: the plugin forgets a delete (clients keep it in memory), so a bridge that joins later can bring a
   removed official avatar back; a ban covers that.
 
-Frame rate, after 1.5.19 (JFR of the light crowd on Vulkan, game thread):
-- More libraries in Java (lua.natives): GSAnimBlend, EZAnims, SquAPI, swinging_physics are in most avatars but
-  have many versions each (see the counts in the 1.5.19 notes); physBone was 3 render texts for 8 file versions.
-  Same rule: a known file by SHA-256, the Java function answers false and the Lua one runs whenever anything is
-  not as the library makes it, verified call by call in the game test (natives, mine -Pfiguratest.mineverify).
-- Vanilla's RenderTypeFeatureRenderer.Group.getOrAddDraw looks draws up with ArrayList.indexOf, and
-  PreparedRenderType.equals compares texture lists (~1.5% of the game thread with 24 avatars): equal render
-  types of avatars as one instance would end the search at the identity check.
+Frame rate, after 1.5.19 (1.5.19 itself: physBone in Java did the work, heavy crowd 225 -> 253 fps; the static part
+cache and the game thread changes gave nothing measurable on the normal crowd, 339 -> 337):
+1. More libraries in Java (lua.natives) like physBone: GSAnimBlend, EZAnims, SquAPI, swinging_physics are in most
+   avatars, Lua is about half of the workers' time on the normal crowd. Each has 10-15 file versions, so match the
+   hot function by its exact text, not the whole file (physBone: 3 function texts covered 8 file versions); keep the
+   file's own function as the fallback, check call by call against Lua (game test natives, mine -Pfiguratest.mineverify).
+   Also: a Java exception inside a native function should fall back to Lua instead of reaching the error lamp.
+2. Static parts in model space (the TODO item as it was meant): parts whose own matrices did not change (no
+   animation, no script, same vanilla pose) keep their vertices relative to the avatar root and are only multiplied
+   by the root matrix, so whole static branches skip the matrix chain and the customization stack while the player
+   and the camera move. The 1.5.19 cache (VertexBuffer.StaticBatch) only hits when the camera and the avatar stand
+   still. Measure each change alone: add crowd A/B modes for 1.5.19 natives, static parts, game thread.
+3. Static parts without re-encoding: a cached batch still goes through RecordingBufferSource.encode every frame;
+   keep its encoded bytes too.
+4. Game thread with a light crowd: profile only the measuring window (the 1.5.19 JFR mixed in avatar loading).
+   Seen so far: vanilla RenderTypeFeatureRenderer.Group.getOrAddDraw looks draws up with ArrayList.indexOf and
+   PreparedRenderType.equals compares texture lists (~1.5%; equal render types of avatars as one instance),
+   applyAnimations partly on the game thread, tick events of every avatar.
 - Two copies of the same avatar with stiff physBone springs part by themselves within some ticks (Lua on both,
   interpreted too, -Pfiguratest.nativesbothlua): something per entity differs between two RemotePlayers in the
   same place; harmless, but the reason is unknown.
+
+Features:
+- (none queued)
 
 How to measure: `tools/testdata.sh` (and `tools/testdata.sh heavy`) fill the test crowds; `tools/bench.sh <commit>
 <mode> [gl|vulkan] [testdata|testdata-heavy]` measures any version on them, alone and steady. Do not compare a mode
@@ -38,6 +51,13 @@ A/B now alternates the order every round. OpenGL fps swing by +-10% between runs
 steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores).
 
 ## Done
+- 1.5.20: the Emotecraft wheel and emote list show the player's own avatar (avatar.GuiPreviews): a ClientMannequin with
+  the player's profile that is not in the level is marked when its state is extracted (EntityRendererMixin), wears
+  the host avatar, is fully lit (KosmX/emotes#934; Emote Tweaks 1.4.2 lights it too, no conflict) and ExtraBone
+  reads its bends from the mannequin; Figura's lookups by id go through GuiPreviews.entityById, the level is not
+  touched; no dependency on Emotecraft. Idea and first version: the figura-emote-wheel mod (CC0). fullrun -Pemotes
+  -Pvulkan -Pwithout=dynamic-fps: no wheel 1.42 ms game thread CPU per frame; wheel with 2 live slots skin 4.74,
+  avatar 4.32; all 8 slots live skin 8.74, avatar 10.02 (Emotecraft's own previews are most of it).
 - 1.5.19: physBoneAPI's physBoneRender in Java (lua.natives, setting Built-in Libraries, on): 8 known file
   versions by SHA-256, rewritten in the runtime's copy only (same lines, the library's function kept as a local
   for anything unexpected), the same FiguraVec3/FiguraMat4 calls in the same order, Lua instructions still paid.

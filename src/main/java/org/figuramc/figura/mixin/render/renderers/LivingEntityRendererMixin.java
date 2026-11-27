@@ -149,7 +149,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         Integer entityIdBoxed = ((FiguraEntityRenderStateExtension) state).figura$getEntityId();
         if (entityIdBoxed == null || Minecraft.getInstance().level == null)
             return;
-        Entity entity = Minecraft.getInstance().level.getEntity(entityIdBoxed);
+        Entity entity = org.figuramc.figura.avatar.GuiPreviews.entityById(entityIdBoxed);
         float tickDelta = ((FiguraEntityRenderStateExtension) state).figura$getTickDelta();
         int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
         Matrix4f diff = new Matrix4f(lastPose).invert().mul(poseStack.last().pose());

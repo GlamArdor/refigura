@@ -186,10 +186,10 @@ public class AvatarManager {
         // unfiltered: getAvatar(state) asks crowd control on every call (it may show an avatar again mid-frame)
         Avatar avatar;
         if (state instanceof AvatarRenderState playerRenderState) {
-            avatar = getAvatarUnfiltered(Minecraft.getInstance().level.getEntity(playerRenderState.id));
+            avatar = getAvatarUnfiltered(GuiPreviews.previewOf(state) != null ? Minecraft.getInstance().player : GuiPreviews.entityById(playerRenderState.id));
         } else {
             Integer id = ext.figura$getEntityId();
-            Entity entity = id != null ? Minecraft.getInstance().level.getEntity(id) : null;
+            Entity entity = GuiPreviews.previewOf(state) != null ? Minecraft.getInstance().player : id != null ? GuiPreviews.entityById(id) : null;
             avatar = getAvatarUnfiltered(entity);
         }
         if (AvatarJobs.isMain())
@@ -200,11 +200,13 @@ public class AvatarManager {
     public static Entity getEntity(EntityRenderState state) {
         if (Minecraft.getInstance().level == null || state == null) return null;
 
+        if (GuiPreviews.previewOf(state) != null)
+            return Minecraft.getInstance().player;
         if (state instanceof AvatarRenderState playerRenderState) {
-            return Minecraft.getInstance().level.getEntity(playerRenderState.id);
+            return GuiPreviews.entityById(playerRenderState.id);
         }
         Integer id = ((FiguraEntityRenderStateExtension)state).figura$getEntityId();
-        return id != null ? Minecraft.getInstance().level.getEntity(id) : null;
+        return id != null ? GuiPreviews.entityById(id) : null;
     }
 
     // tries to get data from an entity

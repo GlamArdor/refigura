@@ -39,6 +39,8 @@ loom {
 			vmArg "-Xmx6G"
 			// -Pturn: turning onto guests from behind between ticks (CrowdControl's behind rule)
 			if (project.hasProperty("turn")) vmArg "-Dfullrun.turn=true"
+			// -Pemotes: Emotecraft's emote wheel with and without the avatar on its previews (EmotesRun)
+			if (project.hasProperty("emotes")) { vmArg "-Dfullrun.emotes=true"; vmArg "-Dfigura.debugPreviews=true" }
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
 			vmArg "-Dfiguratest.source=${rootDir}/../testdata-heavy"
 			// -Pshare=<name>: into the Paper server on localhost as that offline player, with a microphone that speaks

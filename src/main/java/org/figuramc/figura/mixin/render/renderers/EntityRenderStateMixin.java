@@ -21,6 +21,19 @@ public class EntityRenderStateMixin implements FiguraEntityRenderStateExtension 
     @Unique
     long figura$avatarFrame = -1;
 
+    @Unique
+    Object figura$guiPreview;
+
+    @Override
+    public Object figura$getGuiPreview() {
+        return figura$guiPreview;
+    }
+
+    @Override
+    public void figura$setGuiPreview(Object mannequin) {
+        figura$guiPreview = mannequin;
+    }
+
     @Override
     public Object figura$getAvatar() {
         return figura$avatar;

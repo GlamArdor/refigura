@@ -40,6 +40,16 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
             cir.setReturnValue(true);
     }
 
+    // a copy of the local player in a screen (Emotecraft's emote previews): the player's avatar, fully lit; every
+    // way of drawing an entity in a screen extracts its state here (states can be reused, so the tag is always set)
+    @Inject(at = @At("TAIL"), method = "extractRenderState")
+    private void markGuiPreview(T entity, S entityRenderState, float f, CallbackInfo ci) {
+        if (org.figuramc.figura.avatar.GuiPreviews.isOwnPreview(entity))
+            org.figuramc.figura.avatar.GuiPreviews.mark(entity, entityRenderState);
+        else if (((FiguraEntityRenderStateExtension) entityRenderState).figura$getGuiPreview() != null)
+            ((FiguraEntityRenderStateExtension) entityRenderState).figura$setGuiPreview(null);
+    }
+
     @Inject(at = @At("HEAD"), method = "extractRenderState")
     private void extractRenderState(T entity, S entityRenderState, float f, CallbackInfo ci) {
         ((FiguraEntityRenderStateExtension)entityRenderState).figura$setEntityId(entity.getId());
@@ -94,7 +104,7 @@ public abstract class EntityRendererMixin<T extends Entity, S extends EntityRend
         }
         Component named = replacement;
 
-        Entity entity = Minecraft.getInstance().level == null ? null : Minecraft.getInstance().level.getEntity(player.id);
+        Entity entity = Minecraft.getInstance().level == null ? null : org.figuramc.figura.avatar.GuiPreviews.entityById(player.id);
         if (entity != null) // null while dead
             replacement = Badges.appendBadgesCached(replacement, entity.getUUID(), config > 1);
 
