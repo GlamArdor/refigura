@@ -42,7 +42,12 @@ final class UpdateTest {
 			pending = files.anyMatch(p -> p.getFileName().toString().endsWith(".jar.refigura-update"));
 		}
 		log.check("pending jar next to the running one, not loadable as a mod", pending);
-		// the window the title screen shows once the check is over
+		// the window the title screen shows once the check is over, in Russian (the longest button text)
+		ctx.runOnClient(mc -> {
+			mc.getLanguageManager().setSelected("ru_ru");
+			mc.reloadResourcePacks();
+		});
+		ctx.waitTicks(100);
 		ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
 		ctx.waitTicks(20);
 		String screen = ctx.computeOnClient(mc -> mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());

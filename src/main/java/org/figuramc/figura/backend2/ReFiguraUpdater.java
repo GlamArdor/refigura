@@ -356,9 +356,9 @@ public final class ReFiguraUpdater {
         @Override
         protected void addButtons(int x, int y) {
             if (shown == State.DOWNLOADED) {
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 154, y, 100, 20, FiguraText.of("refigura.update.ok"), null, b -> run(true)));
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 50, y, 100, 20, FiguraText.of("refigura.update.changes"), null, b -> openUrl()));
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 54, y, 100, 20, FiguraText.of("refigura.update.stop"), null, b -> {
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 179, y, 100, 20, FiguraText.of("refigura.update.ok"), null, b -> run(true)));
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 75, y, 100, 20, FiguraText.of("refigura.update.changes"), null, b -> openUrl()));
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 29, y, 150, 20, FiguraText.of("refigura.update.stop"), null, b -> {
                     stopAutoInstall();
                     run(false);
                 }));
