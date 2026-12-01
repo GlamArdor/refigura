@@ -27,7 +27,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -56,7 +55,9 @@ public final class ReFiguraUpdater {
     private static volatile String latest;
     private static volatile String releaseUrl = RELEASES_PAGE;
     private static volatile Path pendingJar, finalJar, runningJar;
-    private static boolean swapHooked, announced;
+    private static boolean swapHooked, announced, windowShown;
+    /** The check (and in the install mode the download) is over, whatever came of it. */
+    private static volatile boolean checkDone;
     private static int announceTicks = -1;
 
     private ReFiguraUpdater() {
@@ -140,6 +141,8 @@ public final class ReFiguraUpdater {
                 download(http, release, version);
         } catch (Exception e) {
             FiguraMod.LOGGER.warn("ReFigura update check failed", e);
+        } finally {
+            checkDone = true;
         }
     }
 
@@ -252,38 +255,126 @@ public final class ReFiguraUpdater {
         Runtime.getRuntime().addShutdownHook(new Thread(ReFiguraUpdater::swap, "ReFigura update swap"));
     }
 
-    /** At exit: old jar out, new one in. On Windows after this process is gone, the running jar is locked till then. */
+    /**
+     * At exit: the game's own java runs ReFiguraSwap from a temp folder, which waits for this process to end (Windows
+     * keeps the running jar locked till then), deletes the old jar and renames the new one. No scripts or shells.
+     */
     private static void swap() {
         Path pending = pendingJar, target = finalJar, running = runningJar;
         if (pending == null || !Files.isRegularFile(pending) || running == null)
             return;
-        try {
-            if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
-                String script = "$ErrorActionPreference='SilentlyContinue'\n"
-                        + "Wait-Process -Id " + ProcessHandle.current().pid() + " -Timeout 300\n"
-                        + "$old=" + ps(running) + "; $new=" + ps(pending) + "; $dst=" + ps(target) + "\n"
-                        + "for ($i = 0; $i -lt 60 -and (Test-Path -LiteralPath $old); $i++) { Remove-Item -LiteralPath $old -Force; if (Test-Path -LiteralPath $old) { Start-Sleep -Milliseconds 500 } }\n"
-                        + "if (-not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $new -Destination $dst -Force }\n";
-                String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
-                new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded)
-                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .start();
-            } else {
-                Files.delete(running);
-                Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+        // switched off in the settings or in the menu window after the download: the download goes
+        if (Configs.REFIGURA_UPDATES.value != 2) {
+            try {
+                Files.deleteIfExists(pending);
+            } catch (Exception ignored) {
             }
+            return;
+        }
+        try {
+            Path classes = Files.createTempDirectory("refigura-update");
+            Path classFile = classes.resolve(ReFiguraSwap.class.getName().replace('.', '/') + ".class");
+            Files.createDirectories(classFile.getParent());
+            try (InputStream in = ReFiguraUpdater.class.getResourceAsStream("ReFiguraSwap.class")) {
+                if (in == null)
+                    throw new IllegalStateException("ReFiguraSwap.class not found in the jar");
+                Files.copy(in, classFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            Path log = PlatformUtils.getGameDir().resolve("logs").resolve("refigura-update.log");
+            new ProcessBuilder(javaCommand(), "-Xmx32m", "-cp", classes.toString(), ReFiguraSwap.class.getName(),
+                    Long.toString(ProcessHandle.current().pid()), running.toString(), pending.toString(), target.toString(), log.toString())
+                    .redirectInput(ProcessBuilder.Redirect.from(nullFile()))
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
         } catch (Exception e) {
-            // the pending jar stays, the next launch tries again
+            // the downloaded jar stays, the next launch tries again
             System.err.println("ReFigura update swap failed: " + e);
         }
     }
 
-    private static String ps(Path path) {
-        return "'" + path.toString().replace("'", "''") + "'";
+    /** The java running the game (javaw on Windows: no console window). */
+    private static String javaCommand() {
+        String command = ProcessHandle.current().info().command().orElse(null);
+        if (command != null && Files.isRegularFile(Path.of(command)))
+            return command;
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+        return Path.of(System.getProperty("java.home"), "bin", windows ? "javaw.exe" : "java").toString();
+    }
+
+    private static java.io.File nullFile() {
+        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+        return new java.io.File(windows ? "NUL" : "/dev/null");
+    }
+
+    /** The menu window's "do not update by itself": the setting goes to "tell me" and the download is dropped. */
+    public static void stopAutoInstall() {
+        Configs.REFIGURA_UPDATES.value = Configs.REFIGURA_UPDATES.tempValue = 1;
+        org.figuramc.figura.config.ConfigManager.saveConfig();
+        Path pending = pendingJar;
+        pendingJar = null;
+        state = State.AVAILABLE;
+        try {
+            if (pending != null)
+                Files.deleteIfExists(pending);
+        } catch (Exception ignored) {
+        }
     }
 
     // -- telling the player -- //
+
+    /**
+     * Once per launch, on the title screen when the check is over: a window saying what was found and what happens
+     * to it, so nobody wonders what the game downloaded. In a world the chat line says it instead.
+     */
+    private static void showWindow() {
+        if (windowShown || !checkDone)
+            return;
+        State s = state;
+        if (s == State.NONE) {
+            windowShown = true;
+            return;
+        }
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (!(mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen))
+            return;
+        windowShown = true;
+        mc.gui.setScreen(new UpdateScreen(s, mc.gui.screen()));
+    }
+
+    private static final class UpdateScreen extends org.figuramc.figura.gui.screens.FiguraConfirmScreen {
+        private final State shown;
+
+        UpdateScreen(State shown, net.minecraft.client.gui.screens.Screen parent) {
+            super(yes -> {
+            }, FiguraText.of("refigura.update.title").withStyle(ChatFormatting.RED),
+                    FiguraText.of(shown == State.DOWNLOADED ? "refigura.update.window.downloaded" : "refigura.update.window.available", latest, currentVersion()),
+                    parent);
+            this.shown = shown;
+        }
+
+        @Override
+        protected void addButtons(int x, int y) {
+            if (shown == State.DOWNLOADED) {
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 154, y, 100, 20, FiguraText.of("refigura.update.ok"), null, b -> run(true)));
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 50, y, 100, 20, FiguraText.of("refigura.update.changes"), null, b -> openUrl()));
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 54, y, 100, 20, FiguraText.of("refigura.update.stop"), null, b -> {
+                    stopAutoInstall();
+                    run(false);
+                }));
+            } else {
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 130, y, 128, 20, FiguraText.of("refigura.update.download"), null, b -> {
+                    openUrl();
+                    run(true);
+                }));
+                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 2, y, 128, 20, FiguraText.of("refigura.update.later"), null, b -> run(false)));
+            }
+        }
+
+        private static void openUrl() {
+            com.mojang.blaze3d.Blaze3D.openUri(URI.create(releaseUrl));
+        }
+    }
 
     /** On joining a world: the line comes a few seconds later, after what the server says on join. */
     public static void onJoin() {
@@ -292,6 +383,7 @@ public final class ReFiguraUpdater {
     }
 
     public static void tick() {
+        showWindow();
         if (announceTicks < 0 || --announceTicks > 0)
             return;
         announceTicks = -1;

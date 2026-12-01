@@ -42,6 +42,13 @@ final class UpdateTest {
 			pending = files.anyMatch(p -> p.getFileName().toString().endsWith(".jar.refigura-update"));
 		}
 		log.check("pending jar next to the running one, not loadable as a mod", pending);
+		// the window the title screen shows once the check is over
+		ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
+		ctx.waitTicks(20);
+		String screen = ctx.computeOnClient(mc -> mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
+		log.check("update window over the title screen (" + screen + ")", "UpdateScreen".equals(screen));
+		ctx.takeScreenshot("update-window");
+		ctx.runOnClient(mc -> mc.gui.setScreen(null));
 		ReFiguraUpdater.onJoin();
 		ctx.waitTicks(110);
 		ctx.takeScreenshot("update-chat");

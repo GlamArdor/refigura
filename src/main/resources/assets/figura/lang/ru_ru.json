@@ -45,6 +45,7 @@
     "figura.gui.status.backend.official.3": "Официальное облако: на связи, вы тоже мост",
     "figura.config.compile_lua": "Компилировать скрипты",
     "figura.config.compile_lua.tooltip": "Скрипты чужих аватаров переводятся в байткод Java и работают примерно вдвое быстрее. Свой аватар остаётся как был, чтобы ошибки были понятными. Действует на аватары, загруженные после изменения",
+    "figura.config.misc": "Разное",
     "figura.config.refigura_updates": "Обновления ReFigura",
     "figura.config.refigura_updates.tooltip": "Новые версии ReFigura из релизов на GitHub",
     "figura.config.refigura_updates.1": "Выключено",
@@ -57,6 +58,12 @@
     "figura.refigura.update.downloaded": "Скачана версия %s (у вас %s), она встанет после закрытия игры.",
     "figura.refigura.update.download": "Скачать",
     "figura.refigura.update.changes": "Что нового",
+    "figura.refigura.update.title": "Обновление ReFigura",
+    "figura.refigura.update.window.downloaded": "Вышла ReFigura %s (у вас %s), она уже скачана.\nПосле закрытия игры она сама заменит старую версию в папке mods, больше ничего делать не нужно.\nФайл взят из релизов ReFigura на GitHub. Выключить это можно здесь или в настройках Фигуры: Разное → Обновления ReFigura.",
+    "figura.refigura.update.window.available": "Вышла ReFigura %s (у вас %s).\nСкачайте её по ссылке и замените старый файл в папке mods.",
+    "figura.refigura.update.ok": "Хорошо",
+    "figura.refigura.update.stop": "Не обновлять самой",
+    "figura.refigura.update.later": "Позже",
     "figura.config.native_libraries": "Встроенные библиотеки",
     "figura.config.native_libraries.tooltip": "Известные версии популярных библиотек аватаров (physBoneAPI) выполняют свои самые тяжёлые функции в Java вместо Lua, с тем же результатом. Файлы аватаров не меняются. Действует на аватары, загруженные после изменения"
 }
