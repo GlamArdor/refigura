@@ -65,8 +65,10 @@ public final class ReFiguraUpdater {
 
     /** At client start: the check runs on its own thread, the game does not wait for the network. */
     public static void start() {
-        if (Configs.REFIGURA_UPDATES.value == 0 || (FabricLoader.getInstance().isDevelopmentEnvironment() && System.getProperty(TEST_JAR) == null))
+        if (Configs.REFIGURA_UPDATES.value == 0 || (FabricLoader.getInstance().isDevelopmentEnvironment() && System.getProperty(TEST_JAR) == null)) {
+            FiguraMod.LOGGER.info("ReFigura update check is off");
             return;
+        }
         Thread thread = new Thread(ReFiguraUpdater::check, "ReFigura update check");
         thread.setDaemon(true);
         thread.start();
@@ -107,6 +109,7 @@ public final class ReFiguraUpdater {
     private static void check() {
         try {
             String current = currentVersion();
+            FiguraMod.LOGGER.info("ReFigura update check: this is {}", current);
             if (current == null)
                 return;
             HttpClient http = HttpClient.newBuilder()
@@ -121,16 +124,19 @@ public final class ReFiguraUpdater {
                         release = JsonParser.parseString(response.body()).getAsJsonObject();
                         break;
                     }
-                } catch (Exception e) {
-                    FiguraMod.debug("ReFigura update check: {} did not answer: {}", api, e.toString());
+                    FiguraMod.LOGGER.warn("ReFigura update check: {} answered {}", api, response.statusCode());
+                } catch (Throwable e) {
+                    FiguraMod.LOGGER.warn("ReFigura update check: {} did not answer", api, e);
                 }
             }
             if (release == null || !release.has("tag_name"))
                 return;
             String tag = release.get("tag_name").getAsString();
             String version = tag.startsWith("v") ? tag.substring(1) : tag;
-            if (!version.matches("\\d+(\\.\\d+)*") || compare(version, current) <= 0)
+            if (!version.matches("\\d+(\\.\\d+)*") || compare(version, current) <= 0) {
+                FiguraMod.LOGGER.info("ReFigura update check: the latest release is {}, nothing to do", tag);
                 return;
+            }
             latest = version;
             if (release.has("html_url"))
                 releaseUrl = release.get("html_url").getAsString();
@@ -139,7 +145,7 @@ public final class ReFiguraUpdater {
 
             if (Configs.REFIGURA_UPDATES.value == 2)
                 download(http, release, version);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             FiguraMod.LOGGER.warn("ReFigura update check failed", e);
         } finally {
             checkDone = true;

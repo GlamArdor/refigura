@@ -6,7 +6,8 @@ plugins {
 
 // contik_profile: the Modrinth App profile folder, set in gradle.properties
 def profile = findProperty('contik_profile')
-def figuraJar = fileTree('../build/libs') { include 'refigura-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
+// -Pfigurajar=<jar>: that build of the fork instead of the newest one in build/libs
+def figuraJar = findProperty('figurajar') ? file(findProperty('figurajar')) : fileTree('../build/libs') { include 'refigura-*.jar'; exclude '*-sources.jar' }.sort { it.lastModified() }.last()
 
 dependencies {
 	minecraft "com.mojang:minecraft:26.3"
@@ -39,6 +40,12 @@ loom {
 			vmArg "-Xmx6G"
 			// -Pturn: turning onto guests from behind between ticks (CrowdControl's behind rule)
 			if (project.hasProperty("turn")) vmArg "-Dfullrun.turn=true"
+			// -Pupdatefrom=<version>: ReFiguraUpdater pretends to be that version running from build/updatetest (live update check)
+			if (project.hasProperty("updatejar")) vmArg "-Drefigura.update.jar=${project.property("updatejar")}"
+			if (project.hasProperty("updatefrom")) {
+				vmArg "-Drefigura.update.version=${project.property("updatefrom")}"
+				vmArg "-Drefigura.update.jar=${rootDir}/../build/updatetest/refigura-0.1.6+26.3-refigura.${project.property("updatefrom")}.jar"
+			}
 			// -Pemotes: Emotecraft's emote wheel with and without the avatar on its previews (EmotesRun)
 			if (project.hasProperty("emotes")) { vmArg "-Dfullrun.emotes=true"; vmArg "-Dfigura.debugPreviews=true" }
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
