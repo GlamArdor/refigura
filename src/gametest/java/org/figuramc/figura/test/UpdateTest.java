@@ -51,8 +51,14 @@ final class UpdateTest {
 		ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
 		ctx.waitTicks(20);
 		String screen = ctx.computeOnClient(mc -> mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
-		log.check("update window over the title screen (" + screen + ")", "UpdateScreen".equals(screen));
-		ctx.takeScreenshot("update-window");
+		long buttons = ctx.computeOnClient(mc -> net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(mc.gui.screen()).stream()
+				.filter(w -> w.visible && w.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable("figura.refigura.update.stop").getString())).count());
+		log.check("update panel on the title screen (" + screen + ", turn off button shown " + buttons + ")", "TitleScreen".equals(screen) && buttons == 1);
+		ctx.takeScreenshot("update-panel");
+		ctx.runOnClient(mc -> ReFiguraUpdater.showProgressForTest(true));
+		ctx.waitTicks(5);
+		ctx.takeScreenshot("update-progress");
+		ctx.runOnClient(mc -> ReFiguraUpdater.showProgressForTest(false));
 		ctx.runOnClient(mc -> mc.gui.setScreen(null));
 		ReFiguraUpdater.onJoin();
 		ctx.waitTicks(110);

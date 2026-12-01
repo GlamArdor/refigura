@@ -49,13 +49,16 @@ public final class ReFiguraUpdater {
     private static final String PENDING_SUFFIX = ".refigura-update";
     private static final Pattern FORK_VERSION = Pattern.compile("refigura\\.(\\d+(?:\\.\\d+)*)");
 
-    public enum State {NONE, AVAILABLE, DOWNLOADED}
+    public enum State {NONE, AVAILABLE, DOWNLOADING, DOWNLOADED}
 
     private static volatile State state = State.NONE;
     private static volatile String latest;
     private static volatile String releaseUrl = RELEASES_PAGE;
     private static volatile Path pendingJar, finalJar, runningJar;
-    private static boolean swapHooked, announced, windowShown;
+    private static boolean swapHooked, announced;
+    /** The title screen panel was closed with Confirm or Later: not shown again this launch. */
+    private static boolean panelClosed;
+    private static volatile long downloadedBytes, totalBytes;
     /** The check (and in the install mode the download) is over, whatever came of it. */
     private static volatile boolean checkDone;
     private static int announceTicks = -1;
@@ -69,6 +72,7 @@ public final class ReFiguraUpdater {
             FiguraMod.LOGGER.info("ReFigura update check is off");
             return;
         }
+        TitlePanel.register();
         Thread thread = new Thread(ReFiguraUpdater::check, "ReFigura update check");
         thread.setDaemon(true);
         thread.start();
@@ -81,8 +85,20 @@ public final class ReFiguraUpdater {
         return state;
     }
 
+    /** Game test: the panel as it is halfway through a download, or back to downloaded. */
+    public static void showProgressForTest(boolean downloading) {
+        if (downloading) {
+            totalBytes = 3_000_000;
+            downloadedBytes = 1_350_000;
+            state = State.DOWNLOADING;
+        } else {
+            state = State.DOWNLOADED;
+        }
+    }
+
     /** Game test: the whole check on the calling thread. */
     public static void checkNow() {
+        TitlePanel.register();
         check();
     }
 
@@ -193,8 +209,19 @@ public final class ReFiguraUpdater {
         if (!Files.isRegularFile(pending) || !matches(pending, sha256, size)) {
             Path part = dir.resolve(name + PENDING_SUFFIX + ".part");
             HttpRequest get = request(asset.get("browser_download_url").getAsString()).setHeader("Accept", "application/octet-stream").build();
-            HttpResponse<Path> response = http.send(get, HttpResponse.BodyHandlers.ofFile(part));
+            totalBytes = size;
+            downloadedBytes = 0;
+            state = State.DOWNLOADING;
+            HttpResponse<InputStream> response = http.send(get, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream in = response.body(); var out = Files.newOutputStream(part)) {
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    out.write(buf, 0, n);
+                    downloadedBytes += n;
+                }
+            }
             if (response.statusCode() != 200 || !matches(part, sha256, size)) {
+                state = State.AVAILABLE;
                 Files.deleteIfExists(part);
                 FiguraMod.LOGGER.warn("ReFigura update: the download of {} did not match the release (status {})", name, response.statusCode());
                 return;
@@ -329,59 +356,6 @@ public final class ReFiguraUpdater {
 
     // -- telling the player -- //
 
-    /**
-     * Once per launch, on the title screen when the check is over: a window saying what was found and what happens
-     * to it, so nobody wonders what the game downloaded. In a world the chat line says it instead.
-     */
-    private static void showWindow() {
-        if (windowShown || !checkDone)
-            return;
-        State s = state;
-        if (s == State.NONE) {
-            windowShown = true;
-            return;
-        }
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (!(mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen))
-            return;
-        windowShown = true;
-        mc.gui.setScreen(new UpdateScreen(s, mc.gui.screen()));
-    }
-
-    private static final class UpdateScreen extends org.figuramc.figura.gui.screens.FiguraConfirmScreen {
-        private final State shown;
-
-        UpdateScreen(State shown, net.minecraft.client.gui.screens.Screen parent) {
-            super(yes -> {
-            }, FiguraText.of("refigura.update.title").withStyle(ChatFormatting.RED),
-                    FiguraText.of(shown == State.DOWNLOADED ? "refigura.update.window.downloaded" : "refigura.update.window.available", latest, currentVersion()),
-                    parent);
-            this.shown = shown;
-        }
-
-        @Override
-        protected void addButtons(int x, int y) {
-            if (shown == State.DOWNLOADED) {
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 179, y, 100, 20, FiguraText.of("refigura.update.ok"), null, b -> run(true)));
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 75, y, 100, 20, FiguraText.of("refigura.update.changes"), null, b -> openUrl()));
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 29, y, 150, 20, FiguraText.of("refigura.update.stop"), null, b -> {
-                    stopAutoInstall();
-                    run(false);
-                }));
-            } else {
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x - 130, y, 128, 20, FiguraText.of("refigura.update.download"), null, b -> {
-                    openUrl();
-                    run(true);
-                }));
-                addRenderableWidget(new org.figuramc.figura.gui.widgets.Button(x + 2, y, 128, 20, FiguraText.of("refigura.update.later"), null, b -> run(false)));
-            }
-        }
-
-        private static void openUrl() {
-            com.mojang.blaze3d.Blaze3D.openUri(URI.create(releaseUrl));
-        }
-    }
-
     /** On joining a world: the line comes a few seconds later, after what the server says on join. */
     public static void onJoin() {
         if (!announced)
@@ -389,12 +363,11 @@ public final class ReFiguraUpdater {
     }
 
     public static void tick() {
-        showWindow();
         if (announceTicks < 0 || --announceTicks > 0)
             return;
         announceTicks = -1;
         State s = state;
-        if (s == State.NONE || announced)
+        if (s == State.NONE || s == State.DOWNLOADING || announced)
             return;
         announced = true;
 
@@ -411,5 +384,108 @@ public final class ReFiguraUpdater {
                 .append(text.copy().withStyle(ChatFormatting.WHITE))
                 .append(" ")
                 .append(link));
+    }
+
+    /**
+     * At the top of the title screen over the logo (the only part of it nothing is clicked on), centered: the download's progress, then what was downloaded with
+     * Confirm, What's new and Turn off auto-update (Download and Later in the "tell me" mode). Drawn into the screen
+     * itself, so nothing is covered and the title screen the game opens after loading gets it too.
+     */
+    private static final class TitlePanel {
+        private static final int LINE = 10, BUTTON_H = 16, GAP = 3, TOP = 4;
+        /** The text's height last drawn, for where the buttons go. */
+        private static int textHeight;
+
+        private static boolean registered;
+
+        static void register() {
+            if (registered)
+                return;
+            registered = true;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
+                if (screen instanceof net.minecraft.client.gui.screens.TitleScreen)
+                    attach(screen);
+            });
+        }
+
+        private static void attach(net.minecraft.client.gui.screens.Screen screen) {
+            net.minecraft.client.gui.components.Button confirm = button("refigura.update.ok", () -> panelClosed = true);
+            net.minecraft.client.gui.components.Button changes = button("refigura.update.changes", TitlePanel::openUrl);
+            net.minecraft.client.gui.components.Button stop = button("refigura.update.stop", () -> {
+                stopAutoInstall();
+                panelClosed = true;
+            });
+            net.minecraft.client.gui.components.Button download = button("refigura.update.download", () -> {
+                openUrl();
+                panelClosed = true;
+            });
+            net.minecraft.client.gui.components.Button later = button("refigura.update.later", () -> panelClosed = true);
+            net.minecraft.client.gui.components.Button[] all = {confirm, changes, stop, download, later};
+            net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).addAll(java.util.List.of(all));
+
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.beforeExtract(screen).register((s, gui, mouseX, mouseY, delta) -> {
+                State st = panelClosed ? State.NONE : state;
+                net.minecraft.client.gui.components.Button[] shown = st == State.DOWNLOADED ? new net.minecraft.client.gui.components.Button[]{confirm, changes, stop}
+                        : st == State.AVAILABLE && checkDone ? new net.minecraft.client.gui.components.Button[]{download, later}
+                        : new net.minecraft.client.gui.components.Button[0];
+                for (var b : all)
+                    b.visible = false;
+                int rowWidth = -GAP;
+                for (var b : shown)
+                    rowWidth += b.getWidth() + GAP;
+                int x = (s.width - rowWidth) / 2;
+                int y = TOP + textHeight + GAP;
+                for (var b : shown) {
+                    b.visible = true;
+                    b.setX(x);
+                    b.setY(y);
+                    x += b.getWidth() + GAP;
+                }
+            });
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register((s, gui, mouseX, mouseY, delta) -> {
+                State st = panelClosed ? State.NONE : state;
+                Component text;
+                if (st == State.DOWNLOADING) {
+                    long total = totalBytes, done = downloadedBytes;
+                    String progress = total > 0 ? Math.min(100, done * 100 / total) + "%" : (done / 1024) + " KB";
+                    text = FiguraText.of("refigura.update.downloading", latest, progress);
+                } else if (st == State.DOWNLOADED) {
+                    text = FiguraText.of("refigura.update.window.downloaded", latest, currentVersion());
+                } else if (st == State.AVAILABLE && checkDone) {
+                    text = FiguraText.of("refigura.update.window.available", latest, currentVersion());
+                } else {
+                    return;
+                }
+                net.minecraft.client.gui.Font font = net.fabricmc.fabric.api.client.screen.v1.Screens.getFont(s);
+                java.util.List<net.minecraft.util.FormattedCharSequence> lines = font.split(text, Math.min(s.width - 20, 420));
+                textHeight = lines.size() * LINE;
+                int y = TOP;
+                int w = 0;
+                for (var line : lines)
+                    w = Math.max(w, font.width(line));
+                gui.fill((s.width - w) / 2 - 3, y - 3, (s.width + w) / 2 + 3, y + textHeight, 0x90000000);
+                for (var line : lines) {
+                    gui.text(font, line, (s.width - font.width(line)) / 2, y, 0xFFFFFFFF);
+                    y += LINE;
+                }
+                // the title screen draws its logo after the widgets: the buttons again, over it
+                for (var b : all)
+                    if (b.visible)
+                        b.extractRenderState(gui, mouseX, mouseY, delta);
+            });
+        }
+
+        private static net.minecraft.client.gui.components.Button button(String key, Runnable action) {
+            Component label = FiguraText.of(key);
+            int width = net.minecraft.client.Minecraft.getInstance().font.width(label) + 16;
+            net.minecraft.client.gui.components.Button b = net.minecraft.client.gui.components.Button.builder(label, x -> action.run())
+                    .bounds(0, 0, width, BUTTON_H).build();
+            b.visible = false;
+            return b;
+        }
+
+        private static void openUrl() {
+            com.mojang.blaze3d.Blaze3D.openUri(URI.create(releaseUrl));
+        }
     }
 }

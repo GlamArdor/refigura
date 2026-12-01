@@ -545,6 +545,7 @@
     "figura.refigura.update.downloaded": "Version %s is out (you have %s) and is already downloaded. It installs automatically after the game is closed.",
     "figura.refigura.update.download": "Download",
     "figura.refigura.update.changes": "What's new",
+    "figura.refigura.update.downloading": "ReFigura: downloading version %s… %s",
     "figura.refigura.update.title": "ReFigura update",
     "figura.refigura.update.window.downloaded": "ReFigura %s is out (you have %s) and is already downloaded. It installs automatically after the game is closed. The file is from the ReFigura releases on GitHub.",
     "figura.refigura.update.window.available": "ReFigura %s is out (you have %s).\nDownload it from the link and replace the old file in the mods folder.",

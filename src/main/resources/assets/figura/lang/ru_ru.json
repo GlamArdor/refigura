@@ -58,6 +58,7 @@
     "figura.refigura.update.downloaded": "Вышла версия %s (у вас %s), она уже скачана. После закрытия игры мод установится автоматически.",
     "figura.refigura.update.download": "Скачать",
     "figura.refigura.update.changes": "Что нового",
+    "figura.refigura.update.downloading": "ReFigura: скачивается версия %s… %s",
     "figura.refigura.update.title": "Обновление ReFigura",
     "figura.refigura.update.window.downloaded": "Вышла ReFigura %s (у вас %s), она уже скачана. После закрытия игры мод установится автоматически. Файл взят из релизов ReFigura на GitHub.",
     "figura.refigura.update.window.available": "Вышла ReFigura %s (у вас %s).\nСкачайте её по ссылке и замените старый файл в папке mods.",
