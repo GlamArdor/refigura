@@ -244,6 +244,8 @@ public class Configs {
                     NetworkStuff.checkVersion();
                 }
             },
+            // ReFigura's own releases (backend2.ReFiguraUpdater): off, tell, download and swap in on exit
+            REFIGURA_UPDATES = new ConfigType.EnumConfig("refigura_updates", MISC, 2, 3),
             DEFAULT_PERMISSION_LEVEL = new ConfigType.EnumConfig("default_permission_level", MISC, 2, Permissions.Category.values().length) {
                 {
                     List<Component> list = new ArrayList<>();

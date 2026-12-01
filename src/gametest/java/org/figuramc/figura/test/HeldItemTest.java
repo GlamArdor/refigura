@@ -56,7 +56,7 @@ final class HeldItemTest {
 			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 		});
 		ctx.waitTicks(60);
-		boolean vanished = false;
+		boolean vanished = false, extraItems = false;
 		for (String id : ITEMS) {
 			for (InteractionHand hand : InteractionHand.values()) {
 				if (id.equals("minecraft:air") && hand == InteractionHand.OFF_HAND)
@@ -79,6 +79,19 @@ final class HeldItemTest {
 				String state = ctx.computeOnClient(mc -> state(AvatarManager.getLoadedAvatar(mc.player.getUUID())) + " | other: " + state(AvatarManager.getLoadedAvatar(WEARER)));
 				String name = id.replace("minecraft:", "").replace(":", "_").replace("/", "_").replaceAll("\\|+$", "").replace("|", "+") + "-" + hand.name().toLowerCase();
 				log.info(String.format("    %-28s %s", name, state));
+				if (hand == InteractionHand.MAIN_HAND && !id.equals("minecraft:air")) {
+					// one item per visible right hand pivot: hidden ones (copies, outfit variants) gave extra items before 1.5.24
+					int fixed = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(WEARER).lastRightItemPivots);
+					ctx.runOnClient(mc -> org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.skipHiddenPivots = false);
+					ctx.waitTicks(10);
+					int before = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(WEARER).lastRightItemPivots);
+					ctx.takeScreenshot("held-" + name + "-hidden-pivots");
+					ctx.runOnClient(mc -> org.figuramc.figura.model.rendering.ImmediateFiguraRenderer.skipHiddenPivots = true);
+					ctx.waitTicks(10);
+					log.info(String.format("      right hand items: %d (hidden pivots saved: %d)", fixed, before));
+					if (fixed > 1)
+						extraItems = true;
+				}
 				if (state.contains("error"))
 					vanished = true;
 				ctx.takeScreenshot("held-" + name);
@@ -91,6 +104,7 @@ final class HeldItemTest {
 			}
 		}
 		log.check("avatar keeps running whatever it holds", !vanished);
+		log.check("one right hand item per visible pivot", !extraItems);
 	}
 
 	private static String state(Avatar a) {

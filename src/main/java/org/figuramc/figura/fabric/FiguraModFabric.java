@@ -15,6 +15,8 @@ public class FiguraModFabric extends FiguraMod implements ClientModInitializer {
         ConfigManager.init();
         onClientInit();
         FiguraCommandsFabric.init();
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> org.figuramc.figura.backend2.ReFiguraUpdater.onJoin());
+        org.figuramc.figura.backend2.ReFiguraUpdater.start();
         // we cast here to the impl that implements synchronous as the manager wants
         // register reload listener
         ResourceManagerHelper managerHelper = ResourceManagerHelper.get(PackType.CLIENT_RESOURCES);

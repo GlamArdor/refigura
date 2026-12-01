@@ -48,6 +48,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
      * walk (FiguraModelPart.worldRead) and, where pivots are saved, to pivots; set by the caller with the paths ready.
      */
     public boolean readPathsOnly;
+    /**
+     * Hidden parts the matrix pass is inside of (1.5.24): their pivots are not saved. The render walk saves only
+     * visible pivots and, in the original, cleared the matrix pass's before the layers read them; a worker draw
+     * never saves them, so the layers got the pivots of hidden copies too (a second held item, outfit variants).
+     */
+    private int hiddenDepth;
+    /** Switch for the held game test: false saves hidden pivots as before 1.5.24. */
+    public static volatile boolean skipHiddenPivots = true;
     /** Part functions skipped this frame: the avatar is thinned by the crowd budget (CrowdControl.isThinFrame). */
     protected boolean thinFrame;
     /** Whether the walks push profiler sections per part (FiguraMod.profiling, set when a walk starts). */
@@ -106,6 +114,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // calculate each part matrices (the profiler sections per part only while it records)
         boolean wasProfiling = profiling;
         profiling = FiguraMod.profiling();
+        hiddenDepth = 0;
         try {
             calculatePartMatrices(root);
         } finally {
@@ -614,6 +623,11 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         part.applyVanillaTransforms(vanillaModelData);
         part.applyExtraTransforms(customizationStack.peek());
 
+        // what the render walk would skip: no pivots from here down (the world matrices are still worked out)
+        boolean hidden = !custom.visible || (!ignoreVanillaVisibility && custom.vanillaVisible != null && !custom.vanillaVisible);
+        if (hidden)
+            hiddenDepth++;
+
         // push customization stack
         if (profiling) FiguraMod.popPushProfiler("calculatePartMatrices");
         custom.recalculate();
@@ -632,7 +646,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 partToWorldMatrices(custom, part.savedPartToWorldMat);
 
             // pivot parts
-            if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving) {
+            if (allowPivotParts && part.parentType.isPivot && !skipPivotSaving && (hiddenDepth == 0 || !skipHiddenPivots)) {
                 if (profiling) FiguraMod.popPushProfiler("savePivotParts");
                 FiguraVec3 pivot = custom.getPivot().copy().add(custom.getOffsetPivot());
                 pivotOffsetter.setPos(pivot);
@@ -650,7 +664,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         // render children
         if (profiling) FiguraMod.popPushProfiler("children");
-        if (pivotsOnly && pivotChildArrays && onPivotPath(part)) {
+        if (pivotsOnly && hidden && skipHiddenPivots) {
+            // nothing below is saved, the worker's full pass works out the rest
+        } else if (pivotsOnly && pivotChildArrays && onPivotPath(part)) {
             for (FiguraModelPart child : part.pivotChildren)
                 calculatePartMatrices(child);
         } else if (readPathsOnly && !pivotsOnly) {
@@ -668,6 +684,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 if (!pivotsOnly || onPivotPath(child))
                     calculatePartMatrices(child);
         }
+
+        if (hidden)
+            hiddenDepth--;
 
         // reset the parent
         part.resetVanillaTransforms();

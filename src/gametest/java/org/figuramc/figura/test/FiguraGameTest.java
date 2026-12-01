@@ -73,6 +73,11 @@ public final class FiguraGameTest implements FabricClientGameTest {
 				log.finish();
 				return;
 			}
+			if ("update".equals(System.getProperty("figuratest.only"))) {
+				UpdateTest.run(ctx, log);
+				log.finish();
+				return;
+			}
 			if ("held".equals(System.getProperty("figuratest.only"))) {
 				HeldItemTest.run(ctx, log);
 				log.finish();

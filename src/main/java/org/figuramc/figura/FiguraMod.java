@@ -104,6 +104,8 @@ public class FiguraMod {
             popPushProfiler("avatars");
             AvatarManager.tickLoadedAvatars();
         }
+        popPushProfiler("update");
+        org.figuramc.figura.backend2.ReFiguraUpdater.tick();
         popPushProfiler("chatPrint");
         FiguraLuaPrinter.printChatFromQueue();
         popPushProfiler("emojiAnim");

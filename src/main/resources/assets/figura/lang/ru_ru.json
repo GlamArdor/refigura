@@ -45,6 +45,18 @@
     "figura.gui.status.backend.official.3": "Официальное облако: на связи, вы тоже мост",
     "figura.config.compile_lua": "Компилировать скрипты",
     "figura.config.compile_lua.tooltip": "Скрипты чужих аватаров переводятся в байткод Java и работают примерно вдвое быстрее. Свой аватар остаётся как был, чтобы ошибки были понятными. Действует на аватары, загруженные после изменения",
+    "figura.config.refigura_updates": "Обновления ReFigura",
+    "figura.config.refigura_updates.tooltip": "Новые версии ReFigura из релизов на GitHub",
+    "figura.config.refigura_updates.1": "Выключено",
+    "figura.config.refigura_updates.2": "Сообщать",
+    "figura.config.refigura_updates.3": "Ставить",
+    "figura.config.refigura_updates.1.tooltip": "Не искать новые версии",
+    "figura.config.refigura_updates.2.tooltip": "Писать в чат, что вышла новая версия, со ссылкой",
+    "figura.config.refigura_updates.3.tooltip": "Скачивать новую версию в фоне, она заменит эту после закрытия игры",
+    "figura.refigura.update.available": "Вышла версия %s, у вас %s.",
+    "figura.refigura.update.downloaded": "Скачана версия %s (у вас %s), она встанет после закрытия игры.",
+    "figura.refigura.update.download": "Скачать",
+    "figura.refigura.update.changes": "Что нового",
     "figura.config.native_libraries": "Встроенные библиотеки",
     "figura.config.native_libraries.tooltip": "Известные версии популярных библиотек аватаров (physBoneAPI) выполняют свои самые тяжёлые функции в Java вместо Lua, с тем же результатом. Файлы аватаров не меняются. Действует на аватары, загруженные после изменения"
 }

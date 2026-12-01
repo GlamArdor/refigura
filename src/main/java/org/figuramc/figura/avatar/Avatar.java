@@ -1343,10 +1343,15 @@ public class Avatar {
             PoseStack stack = PIVOT_PART_RENDERING_CUSTOMIZATION.copyIntoGlobalPoseStack();
             consumer.accept(stack);
         }
+        if (parent == ParentType.RightItemPivot)
+            lastRightItemPivots = i;
 
         queue.clear();
         return true;
     }
+
+    /** Game test (held): how many times the last right hand item went through pivotPartRender, one per saved pivot. */
+    public volatile int lastRightItemPivots;
 
     public void updateMatrices(EntityModel<?> entityModel, PoseStack stack) {
         if (!awaitJob())
