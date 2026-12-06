@@ -1915,6 +1915,8 @@
     "figura.config.parallel_avatars.tooltip": "Scripts and models of other players' avatars run on several CPU cores at once instead of one. Avatars with render tasks (items, blocks, text) and your own avatar stay on the main thread",
     "figura.config.compile_lua": "Compile Scripts",
     "figura.config.compile_lua.tooltip": "Scripts of other players' avatars are compiled to Java bytecode, about twice as fast. Your own avatar stays interpreted for readable errors. Applies to avatars loaded after the change",
+    "figura.config.recover_overrun": "Reload Avatars After Limit",
+    "figura.config.recover_overrun.tooltip": "An avatar of another player that ran out of instructions in a tick or frame loads again a few seconds later. At most three times in five minutes",
     "figura.config.native_libraries": "Built-in Libraries",
     "figura.config.native_libraries.tooltip": "Known versions of popular avatar libraries (physBoneAPI) run their heaviest functions in Java instead of Lua, with the same result. Avatar files are not changed. Applies to avatars loaded after the change"
 }

@@ -216,3 +216,11 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   (start.sh, rcon.py) with two fullrun -Pshare clients, plugin 2.1.0 and 2.0.0: handshake,
   try-on not leaking, Upload, the other's avatar, pings 1:1, owner file refused to another client, own avatar back
   from the channel after a reset.
+- 1.5.28, from players ("avatars break on the resource limit, reloading all fixes some and breaks others"):
+  - Init ran on the game thread from the queue while its limit was set on the loader thread; compiled Lua charges
+    the globals set last on the thread, so a loading avatar was charged to whoever ran there last (often a WORLD_TICK
+    budget of 128) and both broke. init() sets its own globals (-Pfiguratest.only=reload: 0 of 10 clean before, 10 of 10).
+  - Compiled Lua counts within 1-4% of the interpreter (mine-100 on DEFAULT trust, -Pfiguratest.minetrust=DEFAULT,
+    costs per avatar in the log); no avatar fails only on the fork. A few run near 8192 per tick/frame on DEFAULT.
+  - Another player's avatar stopped on the limit of a tick or frame (not loading) reloads from its nbt 5 s later,
+    3 times in 5 minutes at most (Performance setting recover_overrun, on).

@@ -86,6 +86,8 @@ public class AvatarManager {
             FiguraMod.popProfiler();
         });
 
+        recoverOverrun(avatars);
+
         // CEM
         if (LOADED_CEM.isEmpty())
             return;
@@ -256,6 +258,52 @@ public class AvatarManager {
                 list.add(avatar);
         }
         return list;
+    }
+
+    // -- recovery after the instruction limit -- //
+
+    /** Per player: game tick the script broke on, and game ticks of the reloads made. */
+    private static final Map<UUID, long[]> OVERRUN = new HashMap<>();
+    private static final int RECOVER_DELAY = 100, RECOVER_WINDOW = 6000, RECOVER_TRIES = 3;
+    private static long recoverTick;
+
+    /**
+     * Another player's avatar that ran out of instructions in a tick or frame is reloaded from its own nbt a few
+     * seconds later, what players otherwise did by hand: near the limit one busy frame stops the script for good.
+     * Three times in five minutes at most, so one that runs out every time stays stopped.
+     */
+    private static void recoverOverrun(List<Avatar> avatars) {
+        recoverTick++;
+        if (!Configs.RECOVER_OVERRUN.value)
+            return;
+        for (Avatar avatar : avatars) {
+            if (avatar.isHost || !avatar.scriptError || !avatar.overranEvent || avatar.nbt == null)
+                continue;
+            long[] state = OVERRUN.computeIfAbsent(avatar.owner, id -> new long[]{-1, -RECOVER_WINDOW, -RECOVER_WINDOW, -RECOVER_WINDOW});
+            if (state[0] < 0) {
+                state[0] = recoverTick;
+                continue;
+            }
+            if (recoverTick - state[0] < RECOVER_DELAY)
+                continue;
+            int recent = 0;
+            for (int i = 1; i < state.length; i++)
+                if (recoverTick - state[i] < RECOVER_WINDOW)
+                    recent++;
+            if (recent >= RECOVER_TRIES)
+                continue;
+            // the oldest reload makes room for this one
+            int oldest = 1;
+            for (int i = 2; i < state.length; i++)
+                if (state[i] < state[oldest])
+                    oldest = i;
+            state[oldest] = recoverTick;
+            state[0] = -1;
+            FiguraMod.LOGGER.info("Reloading the avatar of {} after it ran out of instructions ({} of {} in five minutes)",
+                    avatar.entityName, recent + 1, RECOVER_TRIES);
+            CompoundTag nbt = avatar.nbt;
+            setAvatarNoFetch(avatar.owner, nbt);
+        }
     }
 
     // -- avatar management -- // 

@@ -98,7 +98,8 @@ final class MineTest {
 			player.yBodyRot = player.yBodyRotO = 180;
 			player.yHeadRot = player.yHeadRotO = 180;
 			mc.level.addEntity(player);
-			org.figuramc.figura.permissions.PermissionManager.setDefaultFor(WEARER, org.figuramc.figura.permissions.Permissions.Category.MAX);
+			// -Pfiguratest.minetrust=DEFAULT: the trust players leave others on, where the instruction limits bite
+			org.figuramc.figura.permissions.PermissionManager.setDefaultFor(WEARER, org.figuramc.figura.permissions.Permissions.Category.valueOf(System.getProperty("figuratest.minetrust", "MAX")));
 		});
 
 		int same = 0, onlyFork = 0, onlyPlain = 0, both = 0, notBuilt = 0, looksDifferent = 0;
@@ -119,7 +120,7 @@ final class MineTest {
 				continue;
 			}
 
-			String[] errors = new String[2];
+			String[] errors = new String[2], costs = new String[2];
 			java.nio.file.Path[][] pics = new java.nio.file.Path[2][];
 			for (int m = 0; m < 2; m++) {
 				boolean fork = m == 0;
@@ -132,6 +133,8 @@ final class MineTest {
 				ctx.waitTicks(40); // init and a couple of seconds of ticks and renders
 				Avatar a = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(WEARER));
 				errors[m] = a == null ? "gone" : a.scriptError ? (a.errorText == null ? "script error" : a.errorText.getString()) : null;
+				if (a != null)
+					costs[m] = "init " + a.init.pre + "/" + a.init.max + " tick " + a.tick.pre + "/" + a.tick.max + " render " + a.render.pre + "/" + a.render.max;
 				if (shots && errors[m] == null) {
 					String tag = safe(name) + (fork ? "-fork" : "-plain");
 					// -Pfiguratest.mineseries: a picture every 12 ticks over a whole period of the vanilla arm sway
@@ -173,13 +176,13 @@ final class MineTest {
 			}
 			if (errors[0] == null && errors[1] == null) {
 				same++;
-				log.info("ok   " + name + picture);
+				log.info("ok   " + name + picture + " | fork " + costs[0] + " | plain " + costs[1]);
 			} else if (errors[0] != null && errors[1] != null) {
 				both++;
 				log.info("both " + name + ": fork: " + errors[0] + " | plain: " + errors[1]);
 			} else if (errors[0] != null) {
 				onlyFork++;
-				log.fail(name + ": error only with the fork's paths: " + errors[0]);
+				log.fail(name + ": error only with the fork's paths: " + errors[0] + " | fork " + costs[0] + " | plain " + costs[1]);
 			} else {
 				onlyPlain++;
 				log.info("plain-only " + name + ": error only on the original path: " + errors[1]);

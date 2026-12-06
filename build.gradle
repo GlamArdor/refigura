@@ -139,6 +139,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.mineverify")) systemProperty "figuratest.mineverify", "true"
 	if (findProperty("figuratest.mineshots")) systemProperty "figuratest.mineshots", "true"
 	if (findProperty("figuratest.mineseries")) systemProperty "figuratest.mineseries", "true"
+	if (findProperty("figuratest.minetrust")) systemProperty "figuratest.minetrust", findProperty("figuratest.minetrust")
 	if (findProperty("figuratest.mineplain")) systemProperty "figuratest.mineplain", findProperty("figuratest.mineplain")
 	// -Pfiguratest.threads=N: worker threads in every crowd mode (default: the auto count of this machine)
 	if (findProperty("figuratest.heavyms")) systemProperty "figuratest.heavyms", findProperty("figuratest.heavyms")

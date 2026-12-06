@@ -45,6 +45,8 @@
     "figura.gui.status.backend.official.3": "Официальное облако: на связи, вы тоже мост",
     "figura.config.compile_lua": "Компилировать скрипты",
     "figura.config.compile_lua.tooltip": "Скрипты чужих аватаров переводятся в байткод Java и работают примерно вдвое быстрее. Свой аватар остаётся как был, чтобы ошибки были понятными. Действует на аватары, загруженные после изменения",
+    "figura.config.recover_overrun": "Перезапуск после лимита",
+    "figura.config.recover_overrun.tooltip": "Чужой аватар, упёршийся в лимит инструкций, сам перезапускается через 5 секунд. Не чаще трёх раз за 5 минут",
     "figura.config.misc": "Разное",
     "figura.config.refigura_updates": "Обновления ReFigura",
     "figura.config.refigura_updates.tooltip": "Новые версии ReFigura из релизов на GitHub",

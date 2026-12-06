@@ -161,6 +161,8 @@ public class Avatar {
 
     // runtime status
     public boolean hasTexture, scriptError;
+    /** The script stopped on the instruction limit of an event, not while loading (AvatarManager reloads it). */
+    public volatile boolean overranEvent;
     public Component errorText;
     public Set<Permissions> noPermissions = new HashSet<>();
     public Set<Permissions> permissionsToTick = new HashSet<>();

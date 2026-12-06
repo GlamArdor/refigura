@@ -76,6 +76,7 @@ public class Configs {
             SKIP_SHADOW_PASS = new ConfigType.BoolConfig("skip_shadow_pass", PERFORMANCE, true),
             PARALLEL_AVATARS = new ConfigType.BoolConfig("parallel_avatars", PERFORMANCE, true),
             COMPILE_LUA = new ConfigType.BoolConfig("compile_lua", PERFORMANCE, true),
+            RECOVER_OVERRUN = new ConfigType.BoolConfig("recover_overrun", PERFORMANCE, true),
             NATIVE_LIBRARIES = new ConfigType.BoolConfig("native_libraries", PERFORMANCE, true);
     public static final ConfigType.PositiveIntConfig
             CROWD_DISTANCE = new ConfigType.PositiveIntConfig("crowd_distance", PERFORMANCE, 64),

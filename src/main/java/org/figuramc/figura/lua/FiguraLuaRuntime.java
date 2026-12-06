@@ -441,6 +441,10 @@ public class FiguraLuaRuntime {
 
         lock.lock();
         try {
+            // the limit was set on the loading thread, init runs on the game thread: without this compiled code
+            // charged whichever avatar ran there last, and reloading one avatar broke another one
+            org.figuramc.luaj.vm2.lib.DebugLib.setCompiledGlobals(userGlobals);
+            runningLimit = owner.init;
             if (autoScripts == null) {
                 for (String name : scripts.keySet())
                     initializeScript(name);
@@ -508,11 +512,17 @@ public class FiguraLuaRuntime {
         public LuaValue call() {
             FiguraMod.LOGGER.warn("Avatar {} bypassed resource limits with {} instructions", owner.owner, getInstructions());
             LuaError error = new LuaError("Script overran resource limits!");
+            // a frame or tick that ran over can go fine the next time (more on screen, an animation started);
+            // loading ran over on every try
+            owner.overranEvent = runningLimit != owner.init;
             owner.noPermissions.add(Permissions.INIT_INST);
             setInstructionLimit(1);
             throw error;
         }
     };
+
+    /** The budget the running Lua pays from, to tell loading apart from events when it runs out. */
+    private Avatar.Instructions runningLimit;
 
     public void setInstructionLimit(int limit) {
         // compiled code charges whichever globals this thread runs now
@@ -746,6 +756,7 @@ public class FiguraLuaRuntime {
         Varargs val = LuaValue.varargsOf(values);
 
         // set instructions limit
+        runningLimit = limit;
         setInstructionLimit(limit.remaining);
 
         // get and call event
