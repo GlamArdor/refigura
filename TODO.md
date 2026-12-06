@@ -227,3 +227,8 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
 - 1.5.29: instruction limits of the Default trust are the original High (High doubled, up to the slider max). On the
   original Default 3 of mine-100 stopped (Stick Figures 12.5k per tick, Blebovski in a keyframe on ANIMATION_INST,
   Белый in its first tick); now mine-100 on DEFAULT has no limit errors left (82 run, 18 broken by themselves).
+- 1.5.30: an avatar that runs out keeps what it spent on that budget (the permissions screen showed 0 everywhere after
+  "Script overran resource limits!", so players could not tell which limit to raise). Checked after the players' report
+  "every avatar broke after the update": not reproduced on 1.5.28 (fullrun -Ptrust=DEFAULT -Pguests=38: 35 of 38, the 3 are
+  physBone avatars over the old Default render budget, Arachne Housemaid 7974 of 8192); 1.5.30 38 of 38. The update
+  only installs when the game closes, the report was likely still on 1.5.27. Game test reload: 24 avatars at once.

@@ -126,7 +126,7 @@ public final class FiguraFullRun implements ClientModInitializer {
 
 			List<Path> cached;
 			try (Stream<Path> files = Files.list(source.resolve("cache").resolve("avatars"))) {
-				cached = files.filter(p -> p.toString().endsWith(".nbt")).sorted().skip(24).limit(12).toList();
+				cached = files.filter(p -> p.toString().endsWith(".nbt")).sorted().skip(Integer.getInteger("fullrun.guests") != null ? 0 : 24).limit(Integer.getInteger("fullrun.guests", 12)).toList();
 			}
 			List<UUID> ids = new ArrayList<>();
 			for (int i = 0; i < cached.size(); i++) {
@@ -144,7 +144,7 @@ public final class FiguraFullRun implements ClientModInitializer {
 					p.snapTo(mc.player.getX() + fx * ahead - fz * side, mc.player.getY(), mc.player.getZ() + fz * ahead + fx * side, mc.player.getYRot() + 180, 0);
 					p.yBodyRot = p.yBodyRotO = p.yHeadRot = p.yHeadRotO = mc.player.getYRot() + 180;
 					mc.level.addEntity(p);
-					PermissionManager.setDefaultFor(id, Permissions.Category.MAX);
+					PermissionManager.setDefaultFor(id, Permissions.Category.valueOf(System.getProperty("fullrun.trust", "MAX")));
 					AvatarManager.setAvatarNoFetch(id, nbt);
 				});
 			}

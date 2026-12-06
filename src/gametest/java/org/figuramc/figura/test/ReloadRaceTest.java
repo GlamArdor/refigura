@@ -112,8 +112,59 @@ final class ReloadRaceTest {
 		});
 		log.check("200 voice frames of a player behind the camera, default permissions: heard " + heard, "200".equals(heard));
 
+		crowdJoin(ctx, log);
 		crossInit(ctx, log);
 		recovery(ctx, log);
+	}
+
+	/**
+	 * Joining a server: many avatars arrive at once and are built on the loader threads before any of them has run
+	 * its init. Every one has to load (players after 1.5.28: "Script overran resource limits!" on all avatars).
+	 */
+	private static void crowdJoin(ClientGameTestContext ctx, TestLog log) {
+		int count = 24;
+		String script = "local t = {} for i = 1, 3000 do t[i] = i * 2 end "
+				+ "events.TICK:register(function() local s = 0 for i = 1, 200 do s = s + i end end) "
+				+ "events.RENDER:register(function(d) local s = 0 for i = 1, 100 do s = s + i end end) "
+				+ "events.WORLD_TICK:register(function() local x = 1 end)";
+		UUID[] ids = new UUID[count];
+		for (int i = 0; i < count; i++)
+			ids[i] = UUID.nameUUIDFromBytes(("figura-test-crowd-" + i).getBytes());
+		ctx.runOnClient(mc -> {
+			for (int i = 0; i < count; i++) {
+				RemotePlayer player = new RemotePlayer(mc.level, new GameProfile(ids[i], "Crowd" + i));
+				player.setId(810200 + i);
+				player.snapTo(-6 + (i % 8) * 1.5, -60, 6 + (i / 8) * 1.5, 180, 0);
+				mc.level.addEntity(player);
+				PermissionManager.setDefaultFor(ids[i], Permissions.Category.DEFAULT);
+			}
+			for (int i = 0; i < count; i++)
+				AvatarManager.setAvatarNoFetch(ids[i], scriptNbt("crowd" + i, script.replace("3000", String.valueOf(2000 + i * 100))));
+		});
+		ctx.waitTicks(100);
+		String broken = ctx.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			int bad = 0;
+			for (UUID id : ids) {
+				Avatar a = AvatarManager.getLoadedAvatar(id);
+				if (a == null || !a.loaded || a.scriptError) {
+					if (bad++ == 0)
+						sb.append(a == null ? "gone" : !a.loaded ? "not loaded" : (a.errorText == null ? "?" : a.errorText.getString().lines().findFirst().orElse("?"))
+								+ ", init " + a.init.pre + "/" + a.init.max);
+				}
+			}
+			return bad + (bad > 0 ? ", first: " + sb : "");
+		});
+		log.check("24 avatars arriving at once all load and run (broken: " + broken + ")", broken.startsWith("0"));
+		ctx.runOnClient(mc -> {
+			for (UUID id : ids) {
+				AvatarManager.clearAvatars(id);
+				net.minecraft.world.entity.Entity e = mc.level.getPlayerByUUID(id);
+				if (e != null)
+					e.discard();
+			}
+		});
+		ctx.waitTicks(5);
 	}
 
 	/**
@@ -154,6 +205,12 @@ final class ReloadRaceTest {
 					+ " text " + (a.errorText == null ? "-" : a.errorText.getString().lines().findFirst().orElse(""));
 		});
 		log.info("    overtick: " + state);
+		int[] spent = ctx.computeOnClient(mc -> {
+			Avatar a = AvatarManager.getLoadedAvatar(tickId), b = AvatarManager.getLoadedAvatar(initId);
+			return new int[]{a == null ? -1 : a.tick.pre, a == null ? -1 : a.tick.max, b == null ? -1 : b.init.pre, b == null ? -1 : b.init.max};
+		});
+		log.check("after running out the permissions screen shows what was spent (tick " + spent[0] + "/" + spent[1] + ", init " + spent[2] + "/" + spent[3] + ")",
+				spent[0] > spent[1] && spent[2] > spent[3]);
 		// the first build and three reloads
 		log.check("an avatar out of instructions in its tick is reloaded three times, then left (" + tickBroken.size() + " builds broke)", tickBroken.size() == 4);
 		log.check("an avatar out of instructions while loading is not reloaded (" + initSeen.size() + " builds)", initSeen.size() == 1);

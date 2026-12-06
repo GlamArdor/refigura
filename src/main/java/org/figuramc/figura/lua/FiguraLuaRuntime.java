@@ -515,6 +515,9 @@ public class FiguraLuaRuntime {
             // a frame or tick that ran over can go fine the next time (more on screen, an animation started);
             // loading ran over on every try
             owner.overranEvent = runningLimit != owner.init;
+            // what it ran out on stays readable in the permissions screen (it showed 0 everywhere after the error)
+            if (runningLimit != null)
+                runningLimit.use(getInstructions());
             owner.noPermissions.add(Permissions.INIT_INST);
             setInstructionLimit(1);
             throw error;

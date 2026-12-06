@@ -48,6 +48,9 @@ loom {
 			}
 			// -Pemotes: Emotecraft's emote wheel with and without the avatar on its previews (EmotesRun)
 			if (project.hasProperty("emotes")) { vmArg "-Dfullrun.emotes=true"; vmArg "-Dfigura.debugPreviews=true" }
+			// -Ptrust=DEFAULT -Pguests=<n>: that many guests from the start of the cache on that trust
+			if (project.hasProperty("trust")) vmArg "-Dfullrun.trust=${project.property("trust")}"
+			if (project.hasProperty("guests")) vmArg "-Dfullrun.guests=${project.property("guests")}"
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
 			vmArg "-Dfiguratest.source=${rootDir}/../testdata-heavy"
 			// -Pshare=<name>: into the Paper server on localhost as that offline player, with a microphone that speaks
