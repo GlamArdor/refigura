@@ -122,7 +122,9 @@ final class MineTest {
 
 			String[] errors = new String[2], costs = new String[2];
 			java.nio.file.Path[][] pics = new java.nio.file.Path[2][];
-			for (int m = 0; m < 2; m++) {
+			// -Pfiguratest.minesoak=<ticks>: the fork's paths only, worn that long (scripts that get heavy later)
+			int soak = Integer.getInteger("figuratest.minesoak", 0);
+			for (int m = 0; m < (soak > 0 ? 1 : 2); m++) {
 				boolean fork = m == 0;
 				setFork(ctx, fork);
 				ctx.runOnClient(mc -> AvatarManager.setAvatarNoFetch(WEARER, nbt));
@@ -131,6 +133,10 @@ final class MineTest {
 					continue;
 				}
 				ctx.waitTicks(40); // init and a couple of seconds of ticks and renders
+				for (int t = 0; t < soak; t += 20) {
+					turn(ctx, 180 + (t / 20 % 4) * 30);
+					ctx.waitTicks(20);
+				}
 				Avatar a = ctx.computeOnClient(mc -> AvatarManager.getLoadedAvatar(WEARER));
 				errors[m] = a == null ? "gone" : a.scriptError ? (a.errorText == null ? "script error" : a.errorText.getString()) : null;
 				if (a != null)
