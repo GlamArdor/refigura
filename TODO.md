@@ -224,3 +224,6 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
     costs per avatar in the log); no avatar fails only on the fork. A few run near 8192 per tick/frame on DEFAULT.
   - Another player's avatar stopped on the limit of a tick or frame (not loading) reloads from its nbt 5 s later,
     3 times in 5 minutes at most (Performance setting recover_overrun, on).
+- 1.5.29: instruction limits of the Default trust are the original High (High doubled, up to the slider max). On the
+  original Default 3 of mine-100 stopped (Stick Figures 12.5k per tick, Blebovski in a keyframe on ANIMATION_INST,
+  Белый in its first tick); now mine-100 on DEFAULT has no limit errors left (82 run, 18 broken by themselves).

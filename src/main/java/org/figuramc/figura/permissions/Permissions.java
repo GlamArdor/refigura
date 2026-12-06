@@ -12,12 +12,14 @@ import java.util.Locale;
 public class Permissions {
 
     // default permissions
+    // ReFigura: instruction limits of Default are the original High (High doubled): compiled Lua runs these about
+    // twice as fast, and on the original Default heavier avatars stopped mid-play (3 of 100 in the mine test)
     public static final Permissions
-            INIT_INST = new Permissions("INIT_INST", 0, 524287, 0, 32768, 65536, 262144, Integer.MAX_VALUE),
-            WORLD_TICK_INST = new Permissions("WORLD_TICK_INST", 0, 32767, 0, 64, 128, 256, Integer.MAX_VALUE),
-            TICK_INST = new Permissions("TICK_INST", 0, 65535, 0, 4096, 8192, 32768, Integer.MAX_VALUE),
-            WORLD_RENDER_INST = new Permissions("WORLD_RENDER_INST", 0, 32767, 0, 32, 64, 256, Integer.MAX_VALUE),
-            RENDER_INST = new Permissions("RENDER_INST", 0, 65535, 0, 4096, 8192, 32768, Integer.MAX_VALUE),
+            INIT_INST = new Permissions("INIT_INST", 0, 524287, 0, 32768, 262144, 524287, Integer.MAX_VALUE),
+            WORLD_TICK_INST = new Permissions("WORLD_TICK_INST", 0, 32767, 0, 64, 256, 512, Integer.MAX_VALUE),
+            TICK_INST = new Permissions("TICK_INST", 0, 65535, 0, 4096, 32768, 65535, Integer.MAX_VALUE),
+            WORLD_RENDER_INST = new Permissions("WORLD_RENDER_INST", 0, 32767, 0, 32, 256, 512, Integer.MAX_VALUE),
+            RENDER_INST = new Permissions("RENDER_INST", 0, 65535, 0, 4096, 32768, 65535, Integer.MAX_VALUE),
             COMPLEXITY = new Permissions("COMPLEXITY", 0, 8191, 0, 512, 2048, 4096, Integer.MAX_VALUE),
             PARTICLES = new Permissions("PARTICLES", 0, 127, 0, 20, 50, 100, Integer.MAX_VALUE),
             SOUNDS = new Permissions("SOUNDS", 0, 127, 0, 5, 20, 100, Integer.MAX_VALUE),
@@ -28,7 +30,7 @@ public class Permissions {
                 }
             },
             BB_ANIMATIONS = new Permissions("BB_ANIMATIONS", 0, 511, 0, 32, 128, 256, Integer.MAX_VALUE),
-            ANIMATION_INST = new Permissions("ANIMATION_INST", 0, 32767, 0, 2048, 4096, 8192, Integer.MAX_VALUE),
+            ANIMATION_INST = new Permissions("ANIMATION_INST", 0, 32767, 0, 2048, 8192, 16384, Integer.MAX_VALUE),
             TEXTURE_SIZE = new Permissions("TEXTURE_SIZE", 0, 2048, 64, 0, 128, 512, 2048, 2048),
             VANILLA_MODEL_EDIT = new Permissions("VANILLA_MODEL_EDIT", 0, 0, 1, 1, 1),
             NAMEPLATE_EDIT = new Permissions("NAMEPLATE_EDIT", 0, 0, 0, 1, 1),
