@@ -40,14 +40,18 @@ import java.util.regex.Pattern;
  * Figura's own version check (update_channel) asks the official backend about the original mod, not this one.
  */
 public final class ReFiguraUpdater {
+    // The list rather than releases/latest: releases for different Minecraft versions sit side by side, and the
+    // newest release may have no jar for the version this runs on, so the newest release with a jar for it is wanted.
     private static final String[] RELEASE_APIS = {
-            "https://api.github.com/repos/GlamArdor/refigura/releases/latest",
-            "https://codeberg.org/api/v1/repos/Glam_Ardor/refigura/releases/latest"
+            "https://api.github.com/repos/GlamArdor/refigura/releases?per_page=20",
+            "https://codeberg.org/api/v1/repos/Glam_Ardor/refigura/releases?limit=20"
     };
     public static final String RELEASES_PAGE = "https://github.com/GlamArdor/refigura/releases/latest";
     /** Added to the downloaded jar's name until it is swapped in: not a .jar, so Fabric skips it. */
     private static final String PENDING_SUFFIX = ".refigura-update";
     private static final Pattern FORK_VERSION = Pattern.compile("refigura\\.(\\d+(?:\\.\\d+)*)");
+    /** The Minecraft version in the mod's own version, "0.1.6+26.3-refigura.1.5.31" -> "26.3". */
+    private static final Pattern MINECRAFT_VERSION = Pattern.compile("\\+([\\d.]+)-refigura");
 
     public enum State {NONE, AVAILABLE, DOWNLOADING, DOWNLOADED}
 
@@ -137,7 +141,9 @@ public final class ReFiguraUpdater {
                 try {
                     HttpResponse<String> response = http.send(request(api).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                     if (response.statusCode() == 200) {
-                        release = JsonParser.parseString(response.body()).getAsJsonObject();
+                        release = newestFor(JsonParser.parseString(response.body()).getAsJsonArray());
+                        if (release == null)
+                            FiguraMod.LOGGER.info("ReFigura update check: no release has a jar for Minecraft {}", minecraftVersion());
                         break;
                     }
                     FiguraMod.LOGGER.warn("ReFigura update check: {} answered {}", api, response.statusCode());
@@ -148,7 +154,7 @@ public final class ReFiguraUpdater {
             if (release == null || !release.has("tag_name"))
                 return;
             String tag = release.get("tag_name").getAsString();
-            String version = tag.startsWith("v") ? tag.substring(1) : tag;
+            String version = releaseVersion(tag);
             if (!version.matches("\\d+(\\.\\d+)*") || compare(version, current) <= 0) {
                 FiguraMod.LOGGER.info("ReFigura update check: the latest release is {}, nothing to do", tag);
                 return;
@@ -168,6 +174,50 @@ public final class ReFiguraUpdater {
         }
     }
 
+    /** The Minecraft version this jar was built for, as its name carries it. */
+    static String minecraftVersion() {
+        Matcher m = MINECRAFT_VERSION.matcher(PlatformUtils.getFiguraModVersionString());
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** A jar of the release made for this Minecraft version, or null. Sources jars are not candidates. */
+    private static JsonObject jarFor(JsonObject release) {
+        String minecraft = minecraftVersion();
+        if (minecraft == null || !release.has("assets"))
+            return null;
+        for (JsonElement element : release.getAsJsonArray("assets")) {
+            JsonObject a = element.getAsJsonObject();
+            String name = a.get("name").getAsString();
+            if (name.endsWith(".jar") && !name.endsWith("-sources.jar") && name.matches("[\\w.+-]+")
+                    && name.contains("+" + minecraft + "-refigura"))
+                return a;
+        }
+        return null;
+    }
+
+    /** The newest published release with a jar for this Minecraft version; the APIs list newest first. */
+    private static JsonObject newestFor(JsonArray releases) {
+        for (JsonElement element : releases) {
+            JsonObject release = element.getAsJsonObject();
+            if (flag(release, "draft") || flag(release, "prerelease"))
+                continue;
+            if (release.has("tag_name") && jarFor(release) != null)
+                return release;
+        }
+        return null;
+    }
+
+    private static boolean flag(JsonObject o, String key) {
+        return o.has(key) && !o.get(key).isJsonNull() && o.get(key).getAsBoolean();
+    }
+
+    /** "v1.5.31" and "v1.5.31+26.4" -> "1.5.31": the Minecraft version in a tag only tells the releases apart. */
+    static String releaseVersion(String tag) {
+        String version = tag.startsWith("v") ? tag.substring(1) : tag;
+        int plus = version.indexOf('+');
+        return plus < 0 ? version : version.substring(0, plus);
+    }
+
     private static HttpRequest.Builder request(String url) {
         return HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(60))
@@ -179,16 +229,8 @@ public final class ReFiguraUpdater {
         Path running = ownJar();
         if (running == null)
             return;
-        JsonObject asset = null;
-        JsonArray assets = release.has("assets") ? release.getAsJsonArray("assets") : new JsonArray();
-        for (JsonElement element : assets) {
-            JsonObject a = element.getAsJsonObject();
-            String name = a.get("name").getAsString();
-            if (name.endsWith(".jar") && !name.endsWith("-sources.jar") && name.matches("[\\w.+-]+")) {
-                asset = a;
-                break;
-            }
-        }
+        // Only a jar for the Minecraft version this runs on: one for another version would not even start.
+        JsonObject asset = jarFor(release);
         if (asset == null)
             return;
         String name = asset.get("name").getAsString();
