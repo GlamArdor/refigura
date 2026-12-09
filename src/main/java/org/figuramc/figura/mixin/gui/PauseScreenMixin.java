@@ -77,9 +77,12 @@ public class PauseScreenMixin extends Screen {
         if (config > 0) { // button
             addRenderableWidget(new Button(x, y, 64, 20, FiguraText.of(), null, btn -> this.minecraft.gui.setScreen(new WardrobeScreen(this))) {
                 @Override
-                public void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+                public void extractContents(GuiGraphicsExtractor gui) {
+                	int mouseX = gui.mouseX();
+                	int mouseY = gui.mouseY();
+                	float delta = gui.partialTicks();
                     ChatFormatting color;
-                    if (this.isHoveredOrFocused()) {
+                    if ((this.isHovered() || this.isFocused())) {
                         color = ChatFormatting.AQUA;
                     } else if (AvatarManager.panic) {
                         color = ChatFormatting.GRAY;
@@ -89,7 +92,7 @@ public class PauseScreenMixin extends Screen {
                     setMessage(getMessage().copy().withStyle(color));
 
                     renderVanillaBackground(gui, mouseX, mouseY, delta);
-                    super.extractContents(gui, mouseX, mouseY, delta);
+                    super.extractContents(gui);
                 }
 
                 @Override
@@ -98,9 +101,12 @@ public class PauseScreenMixin extends Screen {
         } else { // icon
             addRenderableWidget(new Button(x, y, 20, 20, 0, 0, 20, FIGURA_ICON, 60, 20, null, btn -> this.minecraft.gui.setScreen(new WardrobeScreen(this))) {
                 @Override
-                public void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+                public void extractContents(GuiGraphicsExtractor gui) {
+                	int mouseX = gui.mouseX();
+                	int mouseY = gui.mouseY();
+                	float delta = gui.partialTicks();
                     renderVanillaBackground(gui, mouseX, mouseY, delta);
-                    super.extractContents(gui, mouseX, mouseY, delta);
+                    super.extractContents(gui);
                 }
 
                 @Override

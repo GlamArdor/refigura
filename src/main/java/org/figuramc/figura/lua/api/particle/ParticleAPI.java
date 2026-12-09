@@ -42,7 +42,7 @@ public class ParticleAPI {
     private LuaParticle generate(String id, double x, double y, double z, double w, double t, double h) {
         try {
             id = convertOldToNewParticleFormat(id);
-            ParticleOptions options = ParticleArgument.readParticle(new StringReader(id), WorldAPI.getCurrentWorld().registryAccess());
+            ParticleOptions options = ParticleArgument.INSTANCE.parse(new StringReader(id), org.figuramc.figura.utils.ParseUtils.context(WorldAPI.getCurrentWorld()));
             Particle p = getParticleEngine().figura$makeParticle(options, x, y, z, w, t, h);
             if (p == null) throw new LuaError("Could not parse particle \"" + id + "\"");
             return new LuaParticle(id, p, owner);
@@ -265,7 +265,7 @@ public class ParticleAPI {
     )
     public boolean isPresent(String id) {
         try {
-            ParticleOptions options = ParticleArgument.readParticle(new StringReader(id), WorldAPI.getCurrentWorld().registryAccess());
+            ParticleOptions options = ParticleArgument.INSTANCE.parse(new StringReader(id), org.figuramc.figura.utils.ParseUtils.context(WorldAPI.getCurrentWorld()));
             return getParticleEngine().figura$makeParticle(options, 0, 0, 0, 0, 0, 0) != null;
         } catch (Exception ignored) {
             return false;

@@ -117,9 +117,9 @@ public class WardrobeScreen extends AbstractPanelScreen {
 
         StatusWidget statusWidget = new StatusWidget(entity.getX() + entity.getWidth() - 64, 0, 64);
         statusWidget.setY(entity.getY() - statusWidget.getHeight() - 4);
-        addRenderableOnly(statusWidget);
+        org.figuramc.figura.utils.ui.UIHelper.addRenderableOnly(this, statusWidget);
 
-        addRenderableOnly(new LoadingErrorWidget(statusWidget.getX() - 18, statusWidget.getY(), 14));
+        org.figuramc.figura.utils.ui.UIHelper.addRenderableOnly(this, new LoadingErrorWidget(statusWidget.getX() - 18, statusWidget.getY(), 14));
 
         // -- bottom -- // 
 
@@ -194,7 +194,7 @@ public class WardrobeScreen extends AbstractPanelScreen {
         addRenderableWidget(keybinds);
 
         // avatar metadata
-        addRenderableOnly(infoWidget = new AvatarInfoWidget(this.width - panels - 4, 56, panels, back.getY() - 60));
+        org.figuramc.figura.utils.ui.UIHelper.addRenderableOnly(this, infoWidget = new AvatarInfoWidget(this.width - panels - 4, 56, panels, back.getY() - 60));
 
         // backend MOTD
         if (motdWidget != null) {
@@ -244,7 +244,7 @@ public class WardrobeScreen extends AbstractPanelScreen {
             motdWidget.setMessage(motd);
         }
 
-        motdWidget.visible = motdWidget.getHeight() > 48;
+        motdWidget.setVisible(motdWidget.getHeight() > 48);
     }
 
     private static void uploadToServer(Avatar avatar) {

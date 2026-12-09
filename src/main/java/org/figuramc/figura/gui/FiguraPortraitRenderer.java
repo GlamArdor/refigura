@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -17,7 +18,6 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -92,13 +92,13 @@ public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortr
         recorder.submitTo(storage);
 
         try (FeatureRenderDispatcher.PreparedFrame prepared = dispatcher.prepareFrame(storage);
-             RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Figura portrait", target.view, Optional.empty(), target.depthView, OptionalDouble.empty())) {
+             RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Figura portrait", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH, target.view, target.depthView)) {
             RenderSystem.bindDefaultUniforms(pass);
             FeatureRenderDispatcher.renderAllFeatures(pass, prepared);
         }
 
         guiRenderState.addBlitToCurrentLayer(new BlitRenderState(
-                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(target.view, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
                 0f, 1f, 1f, 0f, -1, state.scissorArea(), null));
@@ -128,8 +128,8 @@ public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortr
         Identifier skin = state.fallbackSkin();
         Identifier texture = skin != null ? skin : PlayerPermPackElement.UNKNOWN;
         var abstractTexture = Minecraft.getInstance().getTextureManager().getTexture(texture);
-        GpuTextureView view = abstractTexture.getTextureView();
-        GpuSampler sampler = abstractTexture.getSampler();
+        GpuTextureView view = abstractTexture.textureView();
+        GpuSampler sampler = abstractTexture.sampler();
         if (skin != null) {
             // face, then the hat layer on top
             blit(guiRenderState, state, view, sampler, 8 / 64f, 16 / 64f, 8 / 64f, 16 / 64f);
@@ -141,7 +141,7 @@ public class FiguraPortraitRenderer extends PictureInPictureRenderer<FiguraPortr
 
     private static void blit(GuiRenderState gui, FiguraPortraitRenderState state, GpuTextureView view, GpuSampler sampler, float u0, float u1, float v0, float v1) {
         gui.addBlitToCurrentLayer(new BlitRenderState(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 TextureSetup.singleTexture(view, sampler),
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
                 u0, u1, v0, v1, -1, state.scissorArea(), null));

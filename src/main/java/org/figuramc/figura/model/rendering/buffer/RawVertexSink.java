@@ -25,7 +25,7 @@ public interface RawVertexSink {
     /** Vertices as bytes of one vertex format, kept with the ints they were encoded from (see appendRaw). */
     final class EncodedVertices {
         public byte[] bytes;
-        public com.mojang.renderpearl.api.vertex.VertexFormat format;
+        public com.mojang.blaze3d.vertex.VertexFormat format;
 
         /** Forgets the bytes: the ints they came from changed. */
         public void clear() {

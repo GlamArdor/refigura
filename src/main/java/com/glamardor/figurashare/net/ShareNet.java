@@ -113,6 +113,11 @@ public final class ShareNet {
         PayloadTypeRegistry.clientboundPlay().register(SharePayload.ID, SharePayload.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(SharePayload.ID,
                 (payload, context) -> handle(payload.data()));
+        // В одиночной игре встроенный сервер знает тип пакета, но не получает его, а Fabric API для 26.4
+        // в таком случае рвёт соединение («Unknown addon») и выкидывает игрока из своего же мира.
+        // Пустой получатель на стороне сервера: сам сервер раздачей не занимается, это работа плагина.
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(SharePayload.ID,
+                (payload, context) -> { });
     }
 
     /**

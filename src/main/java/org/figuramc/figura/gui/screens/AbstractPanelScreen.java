@@ -81,7 +81,10 @@ public abstract class AbstractPanelScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+    	int mouseX = gui.mouseX();
+    	int mouseY = gui.mouseY();
+    	float delta = gui.partialTicks();
         // setup figura framebuffer
         // UIHelper.useFiguraGuiFramebuffer();
 
@@ -89,7 +92,7 @@ public abstract class AbstractPanelScreen extends Screen {
         this.extractBackground(gui, delta);
 
         // render contents
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui);
 
         // render overlays
         this.renderOverlays(gui, mouseX, mouseY, delta);
@@ -120,7 +123,7 @@ public abstract class AbstractPanelScreen extends Screen {
             pose.pushMatrix();
 //            pose.translate(0f, 0f, 500f);
             gui.nextStratum();
-            contextMenu.extractRenderState(gui, mouseX, mouseY, delta);
+            contextMenu.extractRenderState(gui);
             pose.popMatrix();
         }
 

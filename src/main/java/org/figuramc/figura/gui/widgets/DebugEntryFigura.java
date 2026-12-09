@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class DebugEntryFigura implements DebugScreenEntry {
+    private static final net.minecraft.client.gui.components.debug.DebugGroup FIGURA_GROUP =
+            net.minecraft.client.gui.components.debug.DebugGroup.Builder.titled("Figura").build();
     @Override
     public void display(DebugScreenDisplayer debugScreenDisplayer, @Nullable Level level, @Nullable LevelChunk levelChunk, @Nullable LevelChunk levelChunk2) {
         if (AvatarManager.panic || !Configs.RENDER_STATS.value) return;
@@ -64,9 +66,8 @@ public class DebugEntryFigura implements DebugScreenEntry {
 
         lines.add("");
 
-        for (String line : lines) {
-            debugScreenDisplayer.addLine(line);
-        }
+        // 26.4 has no free lines on the debug screen any more, only groups
+        debugScreenDisplayer.addToGroup(FIGURA_GROUP, lines);
     }
 
     private static String nameOf(@Nullable Level level, java.util.UUID id) {

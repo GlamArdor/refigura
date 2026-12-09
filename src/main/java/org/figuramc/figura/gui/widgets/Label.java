@@ -77,7 +77,10 @@ public class Label implements FiguraWidget, GuiEventListener, NarratableEntry {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+    	int mouseX = gui.mouseX();
+    	int mouseY = gui.mouseY();
+    	float delta = gui.partialTicks();
         hovered = null;
 
         if (!isVisible())
@@ -189,7 +192,7 @@ public class Label implements FiguraWidget, GuiEventListener, NarratableEntry {
     }
 
     @Override
-    public NarrationPriority narrationPriority() {
+    public NarrationPriority narrationPriority(net.minecraft.client.gui.narration.NarrationTrigger trigger) {
         return NarrationPriority.HOVERED;
     }
 

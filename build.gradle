@@ -2,7 +2,7 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-version = "${project.figura_version}+26.3-refigura.${project.fork_version}"
+version = "${project.figura_version}+26.4-refigura.${project.fork_version}"
 group = project.maven_group
 
 base {
@@ -47,7 +47,8 @@ dependencies {
 	compileOnly contik("emotecraft-for-MC26.3-3.5.0-b.build.179.jar")
 	compileOnly contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
 	// runtime in the dev client too, so the game test can play an emote on an avatar using ExtraBone
-	localRuntime contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
+	// no 26.4 build of it yet; the 26.3 jar would not load on 26.4
+	// localRuntime contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
 	compileOnly "de.maxhenkel.voicechat:voicechat-api:2.6.20"
 }
 

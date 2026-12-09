@@ -1,6 +1,6 @@
 package org.figuramc.figura.ducks;
 
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 
 /** A buffer builder that can take whole vertices as bytes (see mixin.render.BufferBuilderMixin). */
 public interface BulkVertexSink {

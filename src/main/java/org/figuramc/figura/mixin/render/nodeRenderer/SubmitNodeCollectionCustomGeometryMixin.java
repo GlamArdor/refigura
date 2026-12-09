@@ -31,7 +31,7 @@ public class SubmitNodeCollectionCustomGeometryMixin {
         if (renderType.isOutline() || !renderType.hasBlending())
             return;
         boolean oit = translucentCustomGeometry == oitTranslucent;
-        if (renderType.forceSolidModelPhase() || (oit && renderType.prepare().oitPipelineSet() == null)) {
+        if (renderType.forceSolidModelPhase() || (oit && renderType.prepare().pipelineProvider().apply(net.minecraft.client.renderer.oit.OitStage.ACCUMULATE) == null)) {
             solid.submit(new CustomFeatureRenderer.Submit(poseStack.last().copy(), renderType, renderer));
             ci.cancel();
         }

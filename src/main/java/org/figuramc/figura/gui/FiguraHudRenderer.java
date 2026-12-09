@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui;
 
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,7 +17,6 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -66,13 +66,13 @@ public class FiguraHudRenderer extends PictureInPictureRenderer<FiguraHudRenderS
         recorder.submitTo(storage);
 
         try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(storage);
-             RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Figura HUD", view, Optional.empty(), depthView, OptionalDouble.empty())) {
+             RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Figura HUD", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH, view, depthView)) {
             RenderSystem.bindDefaultUniforms(pass);
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
         }
 
         guiRenderState.addBlitToCurrentLayer(new BlitRenderState(
-                RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(),
                 0f, 1f, 1f, 0f, -1, null, null));

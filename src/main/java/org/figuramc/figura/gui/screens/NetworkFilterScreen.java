@@ -28,12 +28,12 @@ public class NetworkFilterScreen extends AbstractPanelScreen {
         addRenderableWidget(networkFilterList =
                 new NetworkFilterList((this.width - listWidth) / 2, titleLabel.getY() + (titleLabel.getHeight() / 2) + 8,
                         listWidth, height - (titleLabel.getY() + (titleLabel.getHeight() / 2) + 16), config));
-        addRenderableOnly(titleLabel);
+        org.figuramc.figura.utils.ui.UIHelper.addRenderableOnly(this, titleLabel);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        super.extractRenderState(gui);
     }
 
     @Override

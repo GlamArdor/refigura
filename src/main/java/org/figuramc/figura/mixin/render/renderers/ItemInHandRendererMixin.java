@@ -39,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ItemInHandRendererMixin {
 
     @Shadow
-    protected abstract void renderPlayerArm(PoseStack poseStack, SubmitNodeCollector collector, int light, float inverseArmHeight, float attack, HumanoidArm arm, PlayerRenderState playerState);
+    protected abstract void submitPlayerArm(PoseStack poseStack, SubmitNodeCollector collector, int light, float inverseArmHeight, float attack, InteractionHand hand, HumanoidArm arm, PlayerRenderState playerState);
 
     @Unique Avatar avatar;
 
@@ -93,7 +93,7 @@ public abstract class ItemInHandRendererMixin {
         // force arm
         if (!willRenderArm && !playerState.avatarRenderState.isInvisible && armVisible != null && armVisible) {
             matrices.pushPose();
-            this.renderPlayerArm(matrices, collector, light, inverseArmHeight, attack, arm, playerState);
+            this.submitPlayerArm(matrices, collector, light, inverseArmHeight, attack, hand, arm, playerState);
             matrices.popPose();
         }
 

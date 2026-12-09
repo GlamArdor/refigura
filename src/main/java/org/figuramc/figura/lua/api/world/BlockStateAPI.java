@@ -23,7 +23,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
@@ -263,19 +263,24 @@ public class BlockStateAPI {
         return voxelShapeToTable(blockState.getShape(WorldAPI.getCurrentWorld(), getBlockPos()));
     }
 
+    private static String soundId(java.util.Optional<net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>> sound) {
+        return sound.map(h -> h.value().location().toString()).orElse(null);
+    }
+
     @LuaWhitelist
     @LuaMethodDoc("blockstate.get_sounds")
     public Map<String, Object> getSounds() {
         Map<String, Object> sounds = new HashMap<>();
-        SoundType snd = blockState.getSoundType();
+        // 26.4: a block's sounds are a set from the world's registries, and any of them may be missing
+        BlockSoundSet snd = blockState.getSounds(WorldAPI.getCurrentWorld());
 
-        sounds.put("pitch", snd.getPitch());
-        sounds.put("volume", snd.getVolume());
-        sounds.put("break", snd.getBreakSound().location().toString());
-        sounds.put("fall", snd.getFallSound().location().toString());
-        sounds.put("hit", snd.getHitSound().location().toString());
-        sounds.put("place", snd.getPlaceSound().location().toString());
-        sounds.put("step", snd.getStepSound().location().toString());
+        sounds.put("pitch", snd.pitch());
+        sounds.put("volume", snd.volume());
+        sounds.put("break", soundId(snd.breakSound()));
+        sounds.put("fall", soundId(snd.fallSound()));
+        sounds.put("hit", soundId(snd.hitSound()));
+        sounds.put("place", soundId(snd.placeSound()));
+        sounds.put("step", soundId(snd.stepSound()));
 
         return sounds;
     }

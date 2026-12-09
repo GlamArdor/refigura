@@ -41,7 +41,7 @@ public class GameScreen extends AbstractPanelScreen {
         super.init();
         this.removeWidget(panels);
 
-        addRenderableOnly(grid = new Grid(width, height));
+        org.figuramc.figura.utils.ui.UIHelper.addRenderableOnly(this, grid = new Grid(width, height));
 
         // back button
         addRenderableWidget(new Button(this.width - 20, 4, 16, 16, 0, 0, 16, new FiguraIdentifier("textures/gui/search_clear.png"), 48, 16, FiguraText.of("gui.done"), bx -> onClose()));
@@ -149,7 +149,7 @@ public class GameScreen extends AbstractPanelScreen {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor gui) {
             Matrix3x2fStack pose = gui.pose();
             pose.pushMatrix();
             pose.scale(scale, scale);

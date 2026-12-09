@@ -27,7 +27,7 @@ public abstract class CommandSuggestionsMixinFabric {
     @Unique private boolean emojiSuggestions;
 
     // chat (not commands): offer emojis for the word under the cursor next to the server's own suggestions
-    @WrapOperation(method = "updateCommandInfo", at = @At(value = "INVOKE", target = "Lnet/minecraft/commands/SharedSuggestionProvider;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;"))
+    @WrapOperation(method = "updateCommandInfo", at = @At(value = "INVOKE", target = "Lnet/minecraft/commands/suggestions/SuggestionContext;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;"))
     private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> addFiguraSuggestions(Iterable<String> values, com.mojang.brigadier.suggestion.SuggestionsBuilder builder,
                                                                                                             com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>> original) {
         emojiSuggestions = false;
@@ -44,7 +44,7 @@ public abstract class CommandSuggestionsMixinFabric {
         return original.call(all, builder);
     }
 
-    @Inject(method = "updateCommandInfo", at = @At(value = "INVOKE_ASSIGN", target = "Lnet/minecraft/commands/SharedSuggestionProvider;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;", shift = At.Shift.AFTER))
+    @Inject(method = "updateCommandInfo", at = @At(value = "INVOKE_ASSIGN", target = "Lnet/minecraft/commands/suggestions/SuggestionContext;suggest(Ljava/lang/Iterable;Lcom/mojang/brigadier/suggestion/SuggestionsBuilder;)Ljava/util/concurrent/CompletableFuture;", shift = At.Shift.AFTER))
     private void afterSuggesting(CallbackInfo ci) {
         if (emojiSuggestions && Configs.EMOJIS.value >= 2)
             this.showSuggestions(false);

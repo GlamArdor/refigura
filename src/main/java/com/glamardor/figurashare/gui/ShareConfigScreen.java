@@ -48,7 +48,7 @@ public class ShareConfigScreen extends Screen {
 
     /** Фон остаётся прозрачным: экран открывают прямо в игре, и мир за ним лучше видеть. */
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractBackground(GuiGraphicsExtractor context) {
     }
 
     @Override
@@ -127,8 +127,8 @@ public class ShareConfigScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        super.extractRenderState(context);
         context.centeredText(this.font, this.title, this.width / 2, 14, 0xFFFFFFFF);
 
         ChannelService service = FiguraShareClient.service();
@@ -202,7 +202,7 @@ public class ShareConfigScreen extends Screen {
 
         OptionSlider(String key, float current, float min, float max,
                      Consumer<Float> setter, Function<Float, Component> display) {
-            super(0, 0, ROW_WIDTH, 20, Component.empty(), Mth.clamp((current - min) / (max - min), 0f, 1f));
+            super(0, 0, ROW_WIDTH, 20, Component.empty(), Math.min(Math.max((current - min) / (max - min), 0f), 1f));
             this.key = key;
             this.min = min;
             this.max = max;
@@ -264,11 +264,11 @@ public class ShareConfigScreen extends Screen {
             }
 
             @Override
-            public void extractContent(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            public void extractContent(GuiGraphicsExtractor context, boolean hovered) {
                 widget.setX(getContentX());
                 widget.setY(getContentY());
                 widget.setWidth(getContentWidth());
-                widget.extractRenderState(context, mouseX, mouseY, tickDelta);
+                widget.extractRenderState(context);
             }
 
             @Override
@@ -291,7 +291,7 @@ public class ShareConfigScreen extends Screen {
             }
 
             @Override
-            public void extractContent(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            public void extractContent(GuiGraphicsExtractor context, boolean hovered) {
                 Minecraft client = Minecraft.getInstance();
                 context.centeredText(client.font, text,
                         getContentXMiddle(), getContentY() + 8, 0xFFE0C070);

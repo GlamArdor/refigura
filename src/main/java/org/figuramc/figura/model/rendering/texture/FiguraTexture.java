@@ -8,12 +8,12 @@ import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.GpuFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.MipmapStrategy;
-import net.minecraft.client.renderer.texture.SimpleTexture;
-import net.minecraft.client.renderer.texture.TextureContents;
-import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.resources.ResourceManager;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.ducks.NativeImageExtension;
@@ -26,7 +26,6 @@ import org.figuramc.figura.math.matrix.FiguraMat4;
 import org.figuramc.figura.math.vector.FiguraVec2;
 import org.figuramc.figura.math.vector.FiguraVec3;
 import org.figuramc.figura.math.vector.FiguraVec4;
-import org.figuramc.figura.mixin.render.TextureManagerAccessor;
 import org.figuramc.figura.utils.ColorUtils;
 import org.figuramc.figura.utils.FiguraIdentifier;
 import org.figuramc.figura.utils.LuaUtils;
@@ -48,7 +47,16 @@ import java.util.UUID;
         name = "Texture",
         value = "texture"
 )
-public class FiguraTexture extends SimpleTexture {
+public class FiguraTexture implements TextureHandle {
+
+    /**
+     * Where the texture is registered in Minecraft's texture manager. Since 26.4 it is registered as an external
+     * texture: the manager hands it out and never reloads or closes it, this class owns the GPU side.
+     */
+    private final Identifier location;
+    private GpuTexture texture;
+    private GpuTextureView textureView;
+    private GpuSampler sampler;
 
     /**
      * The ID of the texture, used to register to Minecraft.
@@ -73,7 +81,7 @@ public class FiguraTexture extends SimpleTexture {
     private boolean isClosed = false;
 
     public FiguraTexture(Avatar owner, String name, byte[] data) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
+        this.location = new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID());
 
         // Read image from wrapper
         NativeImage image;
@@ -93,42 +101,23 @@ public class FiguraTexture extends SimpleTexture {
     }
 
     public FiguraTexture(Avatar owner, String name, int width, int height) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
+        this.location = new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID());
         this.nativeImageTexture = new NativeImage(width, height, true);
         this.name = name;
         this.owner = owner;
     }
 
     public FiguraTexture(Avatar owner, String name, NativeImage image) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/custom/" + UUID.randomUUID()));
+        this.location = new FiguraIdentifier("avatar_tex/" + owner.owner + "/custom/" + UUID.randomUUID());
         this.nativeImageTexture = image;
         this.name = name;
         this.owner = owner;
-    }
-
-    @Override
-    public @NotNull TextureContents loadContents(ResourceManager resourceManager) throws IOException {
-        // a reload can reach a texture whose avatar was just cleaned; an empty image beats failing the whole reload
-        NativeImage image;
-        try {
-            image = isClosed || nativeImageTexture == null ? new NativeImage(1, 1, true) : copy();
-        } catch (IllegalStateException e) {
-            // closed on the render thread between the check and the copy ("Image is not allocated")
-            image = new NativeImage(1, 1, true);
-        }
-        return new TextureContents(image, new TextureMetadataSection(false, false, MipmapStrategy.AUTO, 0));
-    }
-
-    @Override
-    public void apply(TextureContents textureContents) {
-        uploadIfDirty(false, false);
     }
 
     public void closeFromRenderThread() {
         Minecraft.getInstance().execute(this::close);
     }
 
-    @Override
     public void close() {
         // Make sure it doesn't close twice (minecraft tries to close the texture when reloading textures
         if (isClosed) return;
@@ -141,14 +130,17 @@ public class FiguraTexture extends SimpleTexture {
         if (backup != null)
             backup.close();
 
-        super.close();
-        if (!managerClosing)
-            ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation(), this);
+        if (textureView != null) textureView.close();
+        if (texture != null) texture.close();
+        textureView = null;
+        texture = null;
+        if (registered && !managerClosing)
+            Minecraft.getInstance().getTextureManager().release(this.getLocation());
     }
 
     public void uploadIfDirty(boolean clamp, boolean blur) {
         if (!registered) {
-            Minecraft.getInstance().getTextureManager().register(this.getLocation(), this);
+            Minecraft.getInstance().getTextureManager().registerProvider(this.getLocation(), new ExternalTextureProvider(this, (id, dir) -> {}));
             registered = true;
         }
 
@@ -189,16 +181,25 @@ public class FiguraTexture extends SimpleTexture {
     }
 
     @Override
-    protected void doLoad(NativeImage nativeImage) {
+    public GpuTextureView textureView() {
+        return textureView;
+    }
+
+    @Override
+    public GpuSampler sampler() {
+        return sampler;
+    }
+
+    private void doLoad(NativeImage nativeImage) {
         GpuDevice gpuDevice = RenderSystem.getDevice();
         // scripts can mark a texture dirty every frame: reuse the GPU texture instead of leaking a new one each time
         if (this.texture == null || this.texture.isClosed() || this.texture.getWidth(0) != nativeImage.getWidth() || this.texture.getHeight(0) != nativeImage.getHeight()) {
             if (this.textureView != null) this.textureView.close();
             if (this.texture != null) this.texture.close();
-            this.texture = gpuDevice.createTexture(this.resourceId()::toString, 5, GpuFormat.RGBA8_UNORM, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
+            this.texture = gpuDevice.createTexture(this.location::toString, 5, GpuFormat.RGBA8_UNORM, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
             this.textureView = gpuDevice.createTextureView(this.texture);
         }
-        gpuDevice.createCommandEncoder().writeToTexture(this.texture, nativeImage);
+        nativeImage.writeToGpuTexture(gpuDevice.createCommandEncoder(), this.texture);
     }
 
     public void writeTexture(Path dest) throws IOException {
@@ -226,7 +227,7 @@ public class FiguraTexture extends SimpleTexture {
     }
 
     public Identifier getLocation() {
-        return this.resourceId();
+        return this.location;
     }
 
 

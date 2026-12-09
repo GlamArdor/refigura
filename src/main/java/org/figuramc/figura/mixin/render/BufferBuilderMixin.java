@@ -3,7 +3,7 @@ package org.figuramc.figura.mixin.render;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import org.figuramc.figura.ducks.BulkVertexSink;
 import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Final;

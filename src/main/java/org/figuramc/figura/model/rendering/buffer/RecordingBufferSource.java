@@ -163,7 +163,7 @@ public final class RecordingBufferSource implements FiguraBufferSource {
      * Returns the first raw range after the segment.
      */
     private int replayWithRaw(Segment segment, int from, int to, BufferBuilder builder, boolean lineWidth, int raw) {
-        com.mojang.renderpearl.api.vertex.VertexFormat format = segment.renderType.format();
+        com.mojang.blaze3d.vertex.VertexFormat format = segment.renderType.format();
         int cursor = from;
         for (; raw < rawCount && rawStart[raw] < to; raw++) {
             int start = rawStart[raw], end = start + rawLength[raw];
@@ -210,7 +210,7 @@ public final class RecordingBufferSource implements FiguraBufferSource {
      * Game test: byte for byte, except what BufferBuilder never writes (the fourth byte of a normal, bytes between
      * elements): that is whatever the buffer's memory held before, different in every buffer.
      */
-    static boolean sameWrittenBytes(byte[] a, byte[] b, com.mojang.renderpearl.api.vertex.VertexFormat format) {
+    static boolean sameWrittenBytes(byte[] a, byte[] b, com.mojang.blaze3d.vertex.VertexFormat format) {
         if (a.length != b.length)
             return false;
         int size = format.getVertexSize();

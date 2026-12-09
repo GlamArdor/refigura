@@ -52,7 +52,7 @@ final class UpdateTest {
 		ctx.waitTicks(20);
 		String screen = ctx.computeOnClient(mc -> mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName());
 		long buttons = ctx.computeOnClient(mc -> net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(mc.gui.screen()).stream()
-				.filter(w -> w.visible && w.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable("figura.refigura.update.stop").getString())).count());
+				.filter(w -> w.isVisible() && w.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable("figura.refigura.update.stop").getString())).count());
 		log.check("update panel on the title screen (" + screen + ", turn off button shown " + buttons + ")", "TitleScreen".equals(screen) && buttons == 1);
 		ctx.takeScreenshot("update-panel");
 		ctx.runOnClient(mc -> ReFiguraUpdater.showProgressForTest(true));

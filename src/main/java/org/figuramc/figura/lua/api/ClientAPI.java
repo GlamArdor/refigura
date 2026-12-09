@@ -163,7 +163,16 @@ public class ClientAPI {
     @LuaWhitelist
     @LuaMethodDoc("client.get_chunk_statistics")
     public static String getChunkStatistics() {
-        return Minecraft.getInstance().levelExtractor.sectionStatistics();
+        // 26.4 hands the statistics out as debug facts; joined back into the one line scripts got before
+        StringBuilder out = new StringBuilder();
+        Minecraft.getInstance().levelExtractor.sectionStatistics((name, provider) -> {
+            net.minecraft.client.gui.components.debug.DebugFact fact = new net.minecraft.client.gui.components.debug.DebugFact();
+            provider.accept(fact);
+            if (!out.isEmpty())
+                out.append(", ");
+            out.append(name).append(": ").append(fact.result().getString());
+        });
+        return out.toString();
     }
 
     @LuaWhitelist
@@ -175,7 +184,9 @@ public class ClientAPI {
     @LuaWhitelist
     @LuaMethodDoc("client.get_sound_statistics")
     public static String getSoundStatistics() {
-        return Minecraft.getInstance().getSoundManager().getChannelDebugString();
+        net.minecraft.client.gui.components.debug.DebugFact fact = new net.minecraft.client.gui.components.debug.DebugFact();
+        Minecraft.getInstance().getSoundManager().fillChannelDebug(fact);
+        return fact.result().getString();
     }
 
     @LuaWhitelist
@@ -265,7 +276,8 @@ public class ClientAPI {
     @LuaMethodDoc("client.get_mouse_pos")
     public static FiguraVec2 getMousePos() {
         MouseHandler mouse = Minecraft.getInstance().mouseHandler;
-        return FiguraVec2.of(mouse.xpos(), mouse.ypos());
+        org.figuramc.figura.mixin.MouseHandlerAccessor raw = (org.figuramc.figura.mixin.MouseHandlerAccessor) mouse;
+        return FiguraVec2.of(raw.figura$xpos(), raw.figura$ypos());
     }
 
     @LuaWhitelist

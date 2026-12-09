@@ -3,7 +3,7 @@
   "id": "figura",
   "version": "${version}",
   "name": "ReFigura",
-  "description": "An unofficial fork of Figura, updated to Minecraft 26.3: avatars of Figura 0.1.6 with ExtraBone, Figura v5 and FiguraSVC built in, scripts and avatars of other players run on worker threads, crowds of avatars several times faster. Not affiliated with FiguraMC.",
+  "description": "An unofficial fork of Figura, updated to Minecraft 26.4: avatars of Figura 0.1.6 with ExtraBone, Figura v5 and FiguraSVC built in, scripts and avatars of other players run on worker threads, crowds of avatars several times faster. Not affiliated with FiguraMC.",
   "authors": [
     "Glam_Ardor (ReFigura)",
     "skyrina (Figura)",

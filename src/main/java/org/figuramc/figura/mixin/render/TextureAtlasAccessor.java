@@ -15,9 +15,10 @@ public interface TextureAtlasAccessor {
     @Accessor("texturesByName")
     Map<Identifier, TextureAtlasSprite> figura$getTexturesByName();
 
-    @Invoker("getWidth")
+    // 26.4 dropped the getters; the fields are still there
+    @Accessor("width")
     int figura$getWidth();
 
-    @Invoker("getHeight")
+    @Accessor("height")
     int figura$getHeight();
 }

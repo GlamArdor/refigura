@@ -6,6 +6,7 @@
   "mixins": [],
   "client": [
     "AABBInvoker",
+    "MouseHandlerAccessor",
     "BiomeAccessor",
     "BlockBehaviourAccessor",
     "ClientAvatarStateAccessor",
@@ -43,7 +44,6 @@
     "gui.ChatScreenAccessor",
     "gui.ChatScreenMixin",
     "gui.ClickEventActionMixin",
-    "gui.DebugScreenEntriesAccessor",
     "gui.DebugScreenEntryListMixin",
     "gui.GuiAccessor",
     "gui.GuiEntityRendererMixin",
@@ -85,7 +85,6 @@
     "render.PlayerCapeModelMixin",
     "render.PoseStackAccessor",
     "render.TextureAtlasAccessor",
-    "render.TextureManagerAccessor",
     "render.TextureManagerMixin",
     "render.feature.FlameFeatureRendererMixin",
     "render.feature.ItemFeatureRendererMixin",

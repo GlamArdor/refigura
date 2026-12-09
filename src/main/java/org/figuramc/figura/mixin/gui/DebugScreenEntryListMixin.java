@@ -16,7 +16,7 @@ import java.util.Map;
 @Mixin(DebugScreenEntryList.class)
 public class DebugScreenEntryListMixin {
     @Shadow
-    private Map<Identifier, DebugScreenEntryStatus> allStatuses;
+    private Map<net.minecraft.resources.ResourceKey<net.minecraft.client.gui.components.debug.DebugScreenEntry>, DebugScreenEntryStatus> allStatuses;
 
     @org.spongepowered.asm.mixin.Unique
     private void setFullDebugStatuses() {

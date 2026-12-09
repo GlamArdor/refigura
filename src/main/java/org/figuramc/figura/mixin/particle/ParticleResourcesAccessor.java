@@ -14,7 +14,10 @@ import java.util.Map;
 @Mixin(ParticleResources.class)
 public interface ParticleResourcesAccessor {
 
-    @Accessor("spriteSets")
-    Map<Identifier, ParticleResources.MutableSpriteSet> figura$getSpriteSets();
+    // 26.4: one static map for all, keyed by the particle provider's registry key
+    @Accessor("SPRITE_SETS")
+    static Map<net.minecraft.resources.ResourceKey<net.minecraft.client.particle.ParticleProvider<?>>, ParticleResources.MutableSpriteSet> figura$getSpriteSets() {
+        throw new AssertionError();
+    }
 
 }
