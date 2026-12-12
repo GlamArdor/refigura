@@ -232,3 +232,14 @@ steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores)
   "every avatar broke after the update": not reproduced on 1.5.28 (fullrun -Ptrust=DEFAULT -Pguests=38: 35 of 38, the 3 are
   physBone avatars over the old Default render budget, Arachne Housemaid 7974 of 8192); 1.5.30 38 of 38. The update
   only installs when the game closes, the report was likely still on 1.5.27. Game test reload: 24 avatars at once.
+- 1.5.34 (players' report): the wardrobe opened the context menu on a left click and its scroll bar could not be
+  dragged. 26.x numbers mouse buttons the SDL way (left 1, middle 2, right 3) and the GUI still compared GLFW ones
+  (left 0, right 1): a left click was a "right click", and dragging waited for button 0 that never comes. Every
+  button check in the GUI goes through GlfwCompat.mouseButton (the preview's rotate/move/reset, permissions lists,
+  help easter egg, sound piano were off the same way).
+- 1.5.34 (players' report): with shaders other players' avatars blinked. Iris captures the entity, block entity and
+  item ids and the block entity flag when geometry is submitted; worker jobs are submitted at the end of the pass,
+  after block entities and particles, so shaders saw each avatar as whatever was drawn last. The state is captured
+  at dispatch (inside the entity) and put back around the submit. fullrun -Pshaders=Complementary -Pburst=4: 7291 of
+  7291 worker submits would have been mislabeled (AvatarJobs.irisMislabeled). fullrun -Pburst=<n> takes n shots 100 ms
+  apart; game test and fullrun clients run muted.

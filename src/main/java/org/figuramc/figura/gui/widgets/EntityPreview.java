@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.widgets;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -119,7 +120,7 @@ public class EntityPreview extends AbstractContainerElement {
     public boolean mouseClicked(MouseButtonEvent mouseButtonEvent, boolean bl) {
         double mouseX = mouseButtonEvent.x();
         double mouseY = mouseButtonEvent.y();
-        int button = mouseButtonEvent.button();
+        int button = GlfwCompat.mouseButton(mouseButtonEvent.button());
 
         if (!this.isVisible() || !this.isMouseOver(mouseX, mouseY))
             return false;
@@ -181,7 +182,7 @@ public class EntityPreview extends AbstractContainerElement {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent mouseButtonEvent) {
-        int button = mouseButtonEvent.button();
+        int button = GlfwCompat.mouseButton(mouseButtonEvent.button());
         // left click - stop rotating
         if (button == 0) {
             isRotating = false;

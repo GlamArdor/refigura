@@ -162,8 +162,12 @@ public final class AvatarJobs {
         setThreads(setting <= 0 ? threads() : Math.min(setting, 32));
     }
 
-    private record Job(Avatar avatar, OrderedSubmitNodeCollector collector, RecordingBufferSource recorder, Future<?> future, long[] nanos, Throwable[] error) {
+    private record Job(Avatar avatar, OrderedSubmitNodeCollector collector, RecordingBufferSource recorder, Future<?> future, long[] nanos, Throwable[] error, int[] irisState) {
     }
+
+    private static final boolean IRIS = org.figuramc.figura.utils.PlatformUtils.isModLoaded("iris");
+    /** Worker avatars submitted with Iris, and how many of them the game thread's Iris state would have mislabeled (tests). */
+    public static long irisSubmits, irisMislabeled;
 
     /** Script calls carried over to the game thread, by method (for the F3 screen and tests). */
     public static final java.util.Map<String, java.util.concurrent.atomic.LongAdder> CARRIED = new java.util.concurrent.ConcurrentHashMap<>();
@@ -286,11 +290,21 @@ public final class AvatarJobs {
                 avatar.serialOnly = true;
                 FiguraMod.LOGGER.warn("Avatar of {} failed on a worker thread, drawing it on the game thread from now on", avatar.entityName, job.error[0]);
             } else {
+                // the shader sees the avatar as its own entity, not as whatever the game thread drew last
+                int[] irisBefore = IRIS ? org.figuramc.figura.compat.IrisCompat.applyEntityState(job.irisState) : null;
+                if (irisBefore != null) {
+                    irisSubmits++;
+                    if (!java.util.Arrays.equals(irisBefore, job.irisState))
+                        irisMislabeled++;
+                }
                 try {
                     // read in place by the callbacks, so the recorder waits in IN_FLIGHT until they have run
                     job.recorder.submitOwned(job.collector);
                 } catch (Exception e) {
                     FiguraMod.LOGGER.error("Failed to submit avatar of {}", avatar.entityName, e);
+                } finally {
+                    if (irisBefore != null)
+                        org.figuramc.figura.compat.IrisCompat.applyEntityState(irisBefore);
                 }
             }
             if (avatar.owner != null)
@@ -337,7 +351,7 @@ public final class AvatarJobs {
             }
         });
         avatar.job = future;
-        FRAME.add(new Job(avatar, collector, recorder, future, nanos, error));
+        FRAME.add(new Job(avatar, collector, recorder, future, nanos, error, IRIS ? org.figuramc.figura.compat.IrisCompat.captureEntityState() : null));
     }
 
     /**

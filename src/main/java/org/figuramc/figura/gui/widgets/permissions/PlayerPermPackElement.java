@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.widgets.permissions;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -219,7 +220,7 @@ public class PlayerPermPackElement extends AbstractPermPackElement {
             return false;
 
         // context menu on right click
-        if (mouseButtonEvent.button() == 1) {
+        if (GlfwCompat.mouseButton(mouseButtonEvent.button()) == 1) {
             context.setX((int) mouseX);
             context.setY((int) mouseY);
             context.setVisible(true);

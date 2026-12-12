@@ -33,6 +33,8 @@ public final class FiguraGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext ctx) {
 		TestLog log = new TestLog("Figura 26.3");
 		log.startup(ctx);
+		// the tester hears nothing
+		ctx.runOnClient(mc -> mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0));
 		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
 			sp.getConnection().waitForChunksRender();
 			sp.getServer().runCommand("time set noon");

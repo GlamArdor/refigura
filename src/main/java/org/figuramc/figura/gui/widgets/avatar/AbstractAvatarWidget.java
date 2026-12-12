@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.widgets.avatar;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -90,7 +91,7 @@ public abstract class AbstractAvatarWidget extends AbstractContainerElement impl
     public boolean mouseClicked(MouseButtonEvent mouseButtonEvent, boolean bl) {
         double mouseX = mouseButtonEvent.x();
         double mouseY = mouseButtonEvent.y();
-        int button = mouseButtonEvent.button();
+        int button = GlfwCompat.mouseButton(mouseButtonEvent.button());
         if (!this.isMouseOver(mouseX, mouseY))
             return false;
 
