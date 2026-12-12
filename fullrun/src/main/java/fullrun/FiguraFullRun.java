@@ -163,6 +163,21 @@ public final class FiguraFullRun implements ClientModInitializer {
 				on(mc, mc::stop);
 				return;
 			}
+			// -Pburst=<n>: n shots of the crowd 100 ms apart, to catch avatars that blink between frames
+			int burst = Integer.getInteger("fullrun.burst", 0);
+			if (burst > 0) {
+				for (int i = 0; i < burst; i++) {
+					String name = String.format(Locale.ROOT, "figura-burst-%02d.png", i);
+					mc.execute(() -> Screenshot.grab(mc.gameDirectory, name, mc.gameRenderer.mainRenderTarget(), 1, message -> { }));
+					Thread.sleep(100);
+				}
+				Thread.sleep(2000);
+				lines.add(burst + " burst shots taken");
+				lines.add("iris: worker avatars submitted " + org.figuramc.figura.avatar.AvatarJobs.irisSubmits + ", would have been mislabeled " + org.figuramc.figura.avatar.AvatarJobs.irisMislabeled);
+				write();
+				on(mc, mc::stop);
+				return;
+			}
 			lines.add(String.format(Locale.ROOT, "fps with avatars: %.0f", fps(6000)));
 			shot(mc, "figura-fullrun-crowd.png");
 			on(mc, () -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));

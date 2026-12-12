@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.screens;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -159,7 +160,7 @@ public abstract class AbstractPanelScreen extends Screen {
             setFocused(widget);
 
         if (widget != null) {
-            if (mouseButtonEvent.button() == 0) this.setDragging(true);
+            if (GlfwCompat.mouseButton(mouseButtonEvent.button()) == 0) this.setDragging(true);
             return true;
         }
 

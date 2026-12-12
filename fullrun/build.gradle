@@ -51,6 +51,7 @@ loom {
 			// -Ptrust=DEFAULT -Pguests=<n>: that many guests from the start of the cache on that trust
 			if (project.hasProperty("trust")) vmArg "-Dfullrun.trust=${project.property("trust")}"
 			if (project.hasProperty("guests")) vmArg "-Dfullrun.guests=${project.property("guests")}"
+			if (project.hasProperty("burst")) vmArg "-Dfullrun.burst=${project.property("burst")}"
 			if (project.hasProperty("look")) vmArg "-Dfullrun.look=${project.property("look")}"
 			vmArg "-Dfiguratest.source=${rootDir}/../testdata-heavy"
 			// -Pshare=<name>: into the Paper server on localhost as that offline player, with a microphone that speaks
@@ -75,6 +76,10 @@ loom {
 tasks.matching { it.name == "runClient" }.configureEach {
 	doFirst {
 		def runDir = file(project.findProperty("rundir") ?: "run")
+		// the tester hears nothing
+		def options = new File(runDir, "options.txt")
+		if (options.isFile())
+			options.text = options.text.replaceAll(/(?m)^soundCategory_master:.*/, "soundCategory_master:0.0")
 		def config = new File(runDir, "config/iris.properties")
 		if (!config.isFile())
 			return

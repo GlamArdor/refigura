@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.screens;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.figuramc.figura.FiguraMod;
@@ -51,7 +52,7 @@ public class SoundScreen extends AbstractPanelScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent mouseButtonEvent, boolean bl) {
-        piano.pressed = mouseButtonEvent.button() == 0;
+        piano.pressed = GlfwCompat.mouseButton(mouseButtonEvent.button()) == 0;
         return super.mouseClicked(mouseButtonEvent, bl);
     }
 

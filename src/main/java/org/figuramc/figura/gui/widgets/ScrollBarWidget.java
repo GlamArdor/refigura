@@ -1,5 +1,6 @@
 package org.figuramc.figura.gui.widgets;
 
+import org.figuramc.figura.utils.GlfwCompat;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -49,7 +50,7 @@ public class ScrollBarWidget extends AbstractWidget implements FiguraWidget {
         if (!this.isActive() || !(this.isHovered() || this.isFocused()) || !this.isMouseOver(mouseButtonEvent.x(), mouseButtonEvent.y()))
             return false;
 
-        if (mouseButtonEvent.button() == 0) {
+        if (GlfwCompat.mouseButton(mouseButtonEvent.button()) == 0) {
             double mouseX = mouseButtonEvent.x();
             double mouseY = mouseButtonEvent.y();
             // jump to pos when not clicking on head
@@ -70,7 +71,7 @@ public class ScrollBarWidget extends AbstractWidget implements FiguraWidget {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent mouseButtonEvent) {
-        if (mouseButtonEvent.button() == 0 && isScrolling) {
+        if (GlfwCompat.mouseButton(mouseButtonEvent.button()) == 0 && isScrolling) {
             isScrolling = false;
             return true;
         }
