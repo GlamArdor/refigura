@@ -43,6 +43,46 @@ public class AvatarWizard {
         iconTexture = ResourceUtils.getResource(manager, new FiguraIdentifier("textures/avatar_wizard/icon.png"));
     });
 
+    // the add-on's library; the render function is known to lua.natives.TextNatives by its text, keep it as it is
+    private static final String EXTRABONE_LIB = """
+            -- extrabone_lib from the Figura ExtraBone add-on by AsamiKafune (CC BY-NC-SA 4.0)
+            -- https://modrinth.com/mod/figura_extrabone
+            -- Bends model parts with Emotecraft emotes. Works in ReFigura, or in Figura with the ExtraBone add-on.
+
+            local boneList = {}
+            local function ExtraBoneInit(list)
+                boneList = list
+            end
+
+            events.RENDER:register(function(delta)
+                local uuid = player:getUUID()
+                if client:isModLoaded("figuraextrabone") then
+                    for key, value in pairs(boneList) do
+                        value[1]:rot(vec((ExtraBone.getBone(uuid,value[2])[2] * (180/math.pi)) * -1, 0, 0))
+                    end
+                end
+            end)
+
+            return ExtraBoneInit
+            """;
+
+    private static final String BENDABLE_SCRIPT = """
+
+            --bend the elbows, knees and waist with emotes
+            local bones = require("extrabone_lib")
+            local root = models.model_blend.root
+            bones({
+                { root.Neck, "body" },
+                { root.Body.chest, "torso" },
+                { root.LeftShoulder, "body" },
+                { root.RightShoulder, "body" },
+                { root.LeftShoulder.LeftArm.LArmLower, "leftArm" },
+                { root.RightShoulder.RightArm.RArmLower, "rightArm" },
+                { root.LeftLeg.LLegLower, "leftLeg" },
+                { root.RightLeg.RLegLower, "rightLeg" },
+            })
+            """;
+
     private final HashMap<WizardEntry, Object> map = new HashMap<>();
 
     public void changeEntry(WizardEntry entry, Object value) {
@@ -84,7 +124,20 @@ public class AvatarWizard {
         return true;
     }
 
+    /** Bendable limbs are chosen and shown (a toggle keeps its value while what it depends on is off). */
+    private boolean isBendable() {
+        return WizardEntry.BLEND_MODEL.asBool(map) && checkDependency(WizardEntry.BLEND_MODEL);
+    }
+
     public void build() throws IOException {
+        Path folder = write();
+
+        //open file manager
+        com.mojang.blaze3d.Blaze3D.openPath(folder);
+    }
+
+    /** Writes the avatar and returns its folder. */
+    public Path write() throws IOException {
         //file io
         Path root = LocalAvatarFetcher.getLocalAvatarDirectory();
         String name = (String) map.get(WizardEntry.NAME);
@@ -102,7 +155,8 @@ public class AvatarWizard {
 
         //script
         byte[] script = null;
-        if (WizardEntry.DUMMY_SCRIPT.asBool(map))
+        boolean bendable = isBendable();
+        if (WizardEntry.DUMMY_SCRIPT.asBool(map) || bendable)
             script = buildScript();
 
         //model
@@ -115,11 +169,11 @@ public class AvatarWizard {
                 .create()
                 .write("avatar.json", metadata)
                 .write("script.lua", script)
-                .write("model.bbmodel", model)
+                .write("extrabone_lib.lua", bendable ? EXTRABONE_LIB.getBytes() : null)
+                .write(bendable ? "model_blend.bbmodel" : "model.bbmodel", model)
                 .write("avatar.png", iconTexture);
 
-        //open file manager
-        com.mojang.blaze3d.Blaze3D.openPath(folder);
+        return folder;
     }
 
     private byte[] buildMetadata(String name) {
@@ -155,6 +209,14 @@ public class AvatarWizard {
         String script = "-- Auto generated script file --\n";
 
         boolean hasPlayerModel = WizardEntry.PLAYER_MODEL.asBool(map);
+
+        //bendable limbs
+        if (isBendable())
+            script += BENDABLE_SCRIPT;
+
+        //only the bendable limbs needed a script
+        if (!WizardEntry.DUMMY_SCRIPT.asBool(map))
+            return script.getBytes();
 
         //hide player
         if (hasPlayerModel && WizardEntry.HIDE_PLAYER.asBool(map))
@@ -230,6 +292,7 @@ public class AvatarWizard {
         boolean hasCapeOrElytra = hasCape || hasElytra;
         boolean slim = WizardEntry.SLIM.asBool(map);
         boolean hasArmor = WizardEntry.ARMOR_PIVOTS.asBool(map);
+        boolean bendable = isBendable();
 
         //model
         BlockBenchModel model = new BlockBenchModel("free");
@@ -249,24 +312,37 @@ public class AvatarWizard {
         //base bones
         Group root = model.addGroup("root", FiguraVec3.of());
 
-        Group head = model.addGroup(Head, FiguraVec3.of(0, 24, 0), root);
+        //what the bent torso carries turns around the waist
+        FiguraVec3 waist = FiguraVec3.of(0, 18, 0);
+        Group neck = bendable ? model.addGroup("Neck", waist, root) : root;
+        Group leftShoulder = bendable ? model.addGroup("LeftShoulder", waist, root) : root;
+        Group rightShoulder = bendable ? model.addGroup("RightShoulder", waist, root) : root;
+
+        Group head = model.addGroup(Head, FiguraVec3.of(0, 24, 0), neck);
         Group body = model.addGroup(Body, FiguraVec3.of(0, 24, 0), root);
-        Group leftArm = model.addGroup(LeftArm, FiguraVec3.of(-5, 22, 0), root);
-        Group rightArm = model.addGroup(RightArm, FiguraVec3.of(5, 22, 0), root);
+        Group leftArm = model.addGroup(LeftArm, FiguraVec3.of(-5, 22, 0), leftShoulder);
+        Group rightArm = model.addGroup(RightArm, FiguraVec3.of(5, 22, 0), rightShoulder);
         Group leftLeg = model.addGroup(LeftLeg, FiguraVec3.of(-1.9, 12, 0), root);
         Group rightLeg = model.addGroup(RightLeg, FiguraVec3.of(1.9, 12, 0), root);
+
+        //the bending halves; without them everything stays on the whole limb
+        Group chest = bendable ? model.addGroup("chest", waist, body) : body;
+        Group leftForearm = bendable ? model.addGroup("LArmLower", FiguraVec3.of(-5.5, 17.9375, 0), leftArm) : leftArm;
+        Group rightForearm = bendable ? model.addGroup("RArmLower", FiguraVec3.of(5.5, 17.9375, 0), rightArm) : rightArm;
+        Group leftShin = bendable ? model.addGroup("LLegLower", FiguraVec3.of(-1.9, 5.9375, 0), leftLeg) : leftLeg;
+        Group rightShin = bendable ? model.addGroup("RLegLower", FiguraVec3.of(1.9, 5.9375, 0), rightLeg) : rightLeg;
 
         //player
         if (hasPlayer) {
             generateCubeAndLayer(model, "Hat", FiguraVec3.of(-4, 24, -4), FiguraVec3.of(8, 8, 8), 0.5, head, 0, 0, 32, 0, playerTex);
-            generateCubeAndLayer(model, "Jacket", FiguraVec3.of(-4, 12, -2), FiguraVec3.of(8, 12, 4), 0.25, body, 16, 16, 16, 32, playerTex);
+            generateLimb(model, "Jacket", FiguraVec3.of(-4, 12, -2), FiguraVec3.of(8, 12, 4), chest, body, 16, 16, 16, 32, playerTex);
 
             FiguraVec3 armSize = FiguraVec3.of(slim ? 3 : 4, 12, 4);
-            generateCubeAndLayer(model, "Left Sleeve", FiguraVec3.of(slim ? -7 : -8, 12, -2), armSize, 0.25, leftArm, 32, 48, 48, 48, playerTex);
-            generateCubeAndLayer(model, "Right Sleeve", FiguraVec3.of(4, 12, -2), armSize, 0.25, rightArm, 40, 16, 40, 32, playerTex);
+            generateLimb(model, "Left Sleeve", FiguraVec3.of(slim ? -7 : -8, 12, -2), armSize, leftArm, leftForearm, 32, 48, 48, 48, playerTex);
+            generateLimb(model, "Right Sleeve", FiguraVec3.of(4, 12, -2), armSize, rightArm, rightForearm, 40, 16, 40, 32, playerTex);
 
-            generateCubeAndLayer(model, "Left Pants", FiguraVec3.of(-3.9, 0, -2), FiguraVec3.of(4, 12, 4), 0.25, leftLeg, 16, 48, 0, 48, playerTex);
-            generateCubeAndLayer(model, "Right Pants", FiguraVec3.of(-0.1, 0, -2), FiguraVec3.of(4, 12, 4), 0.25, rightLeg, 0, 16, 0, 32, playerTex);
+            generateLimb(model, "Left Pants", FiguraVec3.of(-3.9, 0, -2), FiguraVec3.of(4, 12, 4), leftLeg, leftShin, 16, 48, 0, 48, playerTex);
+            generateLimb(model, "Right Pants", FiguraVec3.of(-0.1, 0, -2), FiguraVec3.of(4, 12, 4), rightLeg, rightShin, 0, 16, 0, 32, playerTex);
         }
 
         //cape
@@ -295,8 +371,8 @@ public class AvatarWizard {
 
         //pivots
         if (WizardEntry.ITEMS_PIVOT.asBool(map)) {
-            model.addGroup(LeftItemPivot, FiguraVec3.of(slim ? -5.5 : -6, 12, -2), leftArm);
-            model.addGroup(RightItemPivot, FiguraVec3.of(slim ? 5.5 : 6, 12, -2), rightArm);
+            model.addGroup(LeftItemPivot, FiguraVec3.of(slim ? -5.5 : -6, 12, -2), leftForearm);
+            model.addGroup(RightItemPivot, FiguraVec3.of(slim ? 5.5 : 6, 12, -2), rightForearm);
         }
 
         if (WizardEntry.SPYGLASS_PIVOT.asBool(map)) {
@@ -309,26 +385,43 @@ public class AvatarWizard {
         }
 
         if (WizardEntry.PARROTS_PIVOT.asBool(map)) {
-            model.addGroup(LeftParrotPivot, FiguraVec3.of(-6, 24, 0), body);
-            model.addGroup(RightParrotPivot, FiguraVec3.of(6, 24, 0), body);
+            model.addGroup(LeftParrotPivot, FiguraVec3.of(-6, 24, 0), chest);
+            model.addGroup(RightParrotPivot, FiguraVec3.of(6, 24, 0), chest);
         }
 
         if (hasArmor) {
             model.addGroup(HelmetPivot, FiguraVec3.of(0, 24, 0), head);
             model.addGroup(ChestplatePivot, FiguraVec3.of(0, 24, 0), body);
-            model.addGroup(LeftElytraPivot, FiguraVec3.of(0, 24, 0), body);
-            model.addGroup(RightElytraPivot, FiguraVec3.of(0, 24, 0), body);
+            model.addGroup(LeftElytraPivot, FiguraVec3.of(0, 24, 0), chest);
+            model.addGroup(RightElytraPivot, FiguraVec3.of(0, 24, 0), chest);
             model.addGroup(LeftShoulderPivot, FiguraVec3.of(-6, 24, 0), leftArm);
             model.addGroup(RightShoulderPivot, FiguraVec3.of(6, 24, 0), rightArm);
             model.addGroup(LeggingsPivot, FiguraVec3.of(0, 12, 0), body);
             model.addGroup(LeftLeggingPivot, FiguraVec3.of(-2, 12, 0), leftLeg);
             model.addGroup(RightLeggingPivot, FiguraVec3.of(2, 12, 0), rightLeg);
-            model.addGroup(LeftBootPivot, FiguraVec3.of(-2, 0, 0), leftLeg);
-            model.addGroup(RightBootPivot, FiguraVec3.of(2, 0, 0), rightLeg);
+            model.addGroup(LeftBootPivot, FiguraVec3.of(-2, 0, 0), leftShin);
+            model.addGroup(RightBootPivot, FiguraVec3.of(2, 0, 0), rightShin);
         }
 
         //return
         return GSON.toJson(model.build()).getBytes();
+    }
+
+    /** A limb and its layer: one box, or two halves when the lower half has a group of its own. */
+    private static void generateLimb(BlockBenchModel model, String layerName, FiguraVec3 position, FiguraVec3 size, Group upper, Group lower, int x1, int y1, int x2, int y2, int texture) {
+        if (upper == lower) {
+            generateCubeAndLayer(model, layerName, position, size, 0.25, upper, x1, y1, x2, y2, texture);
+            return;
+        }
+        FiguraVec3 half = FiguraVec3.of(size.x, size.y / 2, size.z);
+        for (boolean top : new boolean[]{true, false}) {
+            FiguraVec3 from = top ? position.plus(FiguraVec3.of(0, half.y, 0)) : position;
+            Group group = top ? upper : lower;
+            model.addCube(from, half, group).generateHalfBoxFaces(x1, y1, texture, top);
+            Cube layer = model.addCube((top ? "Upper " : "Lower ") + layerName, from, half, group);
+            layer.inflate = 0.25;
+            layer.generateHalfBoxFaces(x2, y2, texture, top);
+        }
     }
 
     private static void generateCubeAndLayer(BlockBenchModel model, String layerName, FiguraVec3 position, FiguraVec3 size, double inflation, Group parent, int x1, int y1, int x2, int y2, int texture) {
