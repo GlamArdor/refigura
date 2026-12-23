@@ -45,10 +45,9 @@ dependencies {
 	compileOnly contik("ImmediatelyFast-Fabric-1.17.1+26.3.jar")
 	compileOnly contik("modmenu-21.0.1.jar")
 	compileOnly contik("emotecraft-for-MC26.3-3.5.0-b.build.179.jar")
-	compileOnly contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
+	compileOnly contik("PlayerAnimationLibMerged-1.3.1+mc.26.x.jar")
 	// runtime in the dev client too, so the game test can play an emote on an avatar using ExtraBone
-	// no 26.4 build of it yet; the 26.3 jar would not load on 26.4
-	// localRuntime contik("PlayerAnimationLibMerged-1.2.9+mc.26.3.jar")
+	localRuntime contik("PlayerAnimationLibMerged-1.3.1+mc.26.x.jar")
 	compileOnly "de.maxhenkel.voicechat:voicechat-api:2.6.20"
 }
 
