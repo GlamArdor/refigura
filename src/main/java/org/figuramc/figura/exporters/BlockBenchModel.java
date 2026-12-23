@@ -209,6 +209,23 @@ public class BlockBenchModel {
             generateBoxFaces(x, y, texture, 1, 1);
         }
 
+        /**
+         * Faces of the upper or lower half of a box whose whole texture starts at x, y. The faces where the halves
+         * meet take the row of front pixels next to the cut, so a bent joint is not see-through with any skin;
+         * a layer (inflated) has none there: they would show through at the seam.
+         */
+        public void generateHalfBoxFaces(double x, double y, int texture, boolean upper) {
+            double cut = y + size.z + size.y;
+            generateBoxFaces(x, upper ? y : y + size.y, texture);
+            double row = upper ? cut - 1 : cut;
+            if (inflate > 0)
+                faces.remove(upper ? "down" : "up");
+            else
+                addFace(upper ? "down" : "up", FiguraVec4.of(x + size.z, row, x + size.z + size.x, row + 1), texture, true, !upper, 1, 1);
+            if (!upper)
+                addFace("down", FiguraVec4.of(x + size.z + size.x, y, x + size.z + size.x + size.x, y + size.z), texture, true, false, 1, 1);
+        }
+
         public void generateBoxFaces(double x, double y, int texture, double scaleW, double scaleH) {
             String[] faces = {"up", "down", "east", "north", "west", "south"};
             if (Math.signum(scaleW) < 0) {

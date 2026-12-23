@@ -43,6 +43,8 @@ A/B now alternates the order every round. OpenGL fps swing by +-10% between runs
 steadier. Small processors: `tools/affinity-test.ps1 -Mask 15` (4 logical cores).
 
 ## Done
+- 1.5.35: "Bendable Limbs" in the avatar wizard (ExtraBone's "blend" model, left out when the add-on was built in);
+  the cut faces are textured from the limb itself. Game test -Pfiguratest.only=wizard.
 - 1.5.21: frame rate, the four TODO items. Normal crowd on Vulkan 320 -> 387 fps, heavy 249 -> 292 (crowd A/B modes
   16-20, each alone); version to version (tools/bench.sh, 4 rounds) 1.5.20 -> 1.5.21: normal 353 -> 408, heavy
   264 -> 302, game thread CPU 2.30 -> 2.10 ms, waits 0.53 -> 0.31 ms. Game thread: vanilla's search for an earlier draw

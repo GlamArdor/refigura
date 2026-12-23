@@ -300,6 +300,7 @@
     "figura.gui.avatar_wizard.model": "Model",
     "figura.gui.avatar_wizard.dummy_model": "Include a Model",
     "figura.gui.avatar_wizard.player_model": "Player Model",
+    "figura.gui.avatar_wizard.blend_model": "Bendable Limbs",
     "figura.gui.avatar_wizard.slim": "Slim (Small) Arms",
     "figura.gui.avatar_wizard.cape": "Cape template",
     "figura.gui.avatar_wizard.elytra": "Elytra template",

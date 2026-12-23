@@ -14,6 +14,8 @@ public class WizardEntry {
     public static final WizardEntry Model = register("Model", WizardEntry.Type.CATEGORY, NAME);
     public static final WizardEntry DUMMY_MODEL = register("DUMMY_MODEL", Model);
     public static final WizardEntry PLAYER_MODEL = register("PLAYER_MODEL", DUMMY_MODEL);
+    /** Elbows, knees and waist that bend with emotes: the "blend" model of the ExtraBone add-on, same entry name. */
+    public static final WizardEntry BLEND_MODEL = register("BLEND_MODEL", PLAYER_MODEL);
     public static final WizardEntry SLIM = register("SLIM", PLAYER_MODEL);
     public static final WizardEntry CAPE = register("CAPE", DUMMY_MODEL);
     public static final WizardEntry ELYTRA = register("ELYTRA", DUMMY_MODEL);
