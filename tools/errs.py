@@ -1,5 +1,7 @@
 import re,collections,sys
-L=open("C:/claude/FiguraFork/build.log",encoding="utf-8",errors="replace").read().split("\n")
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+L=open(REPO + "/build.log",encoding="utf-8",errors="replace").read().split("\n")
 L=list(dict.fromkeys(l.strip() for l in L if ": error:" in l))
 c=collections.Counter()
 for l in L:

@@ -1,6 +1,8 @@
 import os,re
 need={'FiguraBufferSource':'org.figuramc.figura.model.rendering.buffer.FiguraBufferSource','LightCoordsUtil':'net.minecraft.util.LightCoordsUtil','RecordingBufferSource':'org.figuramc.figura.model.rendering.buffer.RecordingBufferSource'}
-for d,_,fs in os.walk('C:/claude/FiguraFork/src/main/java'):
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+for d,_,fs in os.walk(REPO + "/src/main/java"):
   for f in fs:
     if not f.endswith('.java'): continue
     p=os.path.join(d,f); s=open(p,encoding='utf-8').read(); o=s

@@ -1,9 +1,11 @@
 """Static check of mixins against the 26.3 client jar: shadows, accessors, injector methods and INVOKE/FIELD targets."""
 import os, re, sys, subprocess, json, functools, collections
-ROOT = "C:/claude/FiguraFork/src/main"
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+ROOT = REPO + "/src/main"
 JAR = os.path.expanduser("~/.gradle/caches/fabric-loom/26.3/minecraft-merged.jar")
 JAVAP = os.path.expanduser("~/.gradle/jdks/eclipse_adoptium-25-amd64-windows.2/bin/javap.exe")
-CACHE = "C:/claude/FiguraFork/tools/javap-cache.json"
+CACHE = REPO + "/tools/javap-cache.json"
 cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
 
 def javap(cls):

@@ -1,5 +1,7 @@
 import os
-B = "C:/claude/FiguraFork/src/main/java/org/figuramc/figura/"
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+B = REPO + "/src/main/java/org/figuramc/figura/"
 
 def edit(p, pairs):
     s = open(B + p, encoding="utf-8").read()
@@ -59,7 +61,7 @@ edit("mixin/gui/DebugScreenEntryListMixin.java", [
 # unused accessor
 p = B + "mixin/gui/GuiRendererAccessor.java"
 os.remove(p)
-p2 = "C:/claude/FiguraFork/src/main/resources/figura-common.mixins.json"
+p2 = REPO + "/src/main/resources/figura-common.mixins.json"
 s = open(p2, encoding="utf-8").read().replace('    "gui.GuiRendererAccessor",\n', '')
 open(p2, "w", encoding="utf-8").write(s)
 edit("utils/ui/UIHelper.java", [("import org.figuramc.figura.mixin.gui.GuiRendererAccessor;\n", "")])

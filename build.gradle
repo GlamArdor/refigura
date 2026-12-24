@@ -121,7 +121,7 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
 	if (findProperty("figuratest.own")) systemProperty "figuratest.own", findProperty("figuratest.own")
 	// -Pfiguratest.only=mine -Pfiguratest.mine=<avatars folder> [-Pfiguratest.mineshots=1]: every avatar there, fork paths against the original ones
 	if (findProperty("figuratest.mine")) systemProperty "figuratest.mine", findProperty("figuratest.mine")
-	if (findProperty("figuratest.reload")) systemProperty "figuratest.reload", findProperty("figuratest.reload")
+	systemProperty "figuratest.reload", findProperty("figuratest.reload") ?: file("fullrun/avatars/svc-test").path
 	if (findProperty("figuratest.ping")) systemProperty "figuratest.ping", findProperty("figuratest.ping")
 	if (findProperty("figuratest.pingname")) systemProperty "figuratest.pingname", findProperty("figuratest.pingname")
 	if (findProperty("figuratest.pingold")) systemProperty "figuratest.pingold", "true"
