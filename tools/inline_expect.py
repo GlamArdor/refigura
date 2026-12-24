@@ -1,5 +1,7 @@
 import re, pathlib
-root = pathlib.Path(r"C:\claude\FiguraFork\src\main\java")
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+root = pathlib.Path(REPO + "/src/main/java")
 pat = re.compile(r'@ExpectPlatform\s*\n(\s*)(public|private|protected)?\s*static\s+(<[^>]+>\s+)?([\w<>\[\], ?.]+?)\s+(\w+)\(([^)]*)\)\s*(throws [\w, .]+)?\s*\{[^{}]*\}', re.M)
 for f in root.rglob("*.java"):
     s = f.read_text(encoding="utf-8")

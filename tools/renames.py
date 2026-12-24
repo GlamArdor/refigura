@@ -9,7 +9,9 @@ import os, re, sys, zipfile, pickle
 HOME = os.path.expanduser("~")
 OLD = HOME + "/.gradle/caches/fabric-loom/1.21.11/layered/loom.mappings-layered+hash.2198.jar"
 NEW = HOME + "/.gradle/caches/fabric-loom/26.3/intermediary-v2-b1dccd5fcf9a7829a8179ebe105d414371a0c505.tiny"
-CACHE = "C:/claude/FiguraFork/tools/renames-12111.pickle"
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+CACHE = REPO + "/tools/renames-12111.pickle"
 
 
 def parse(lines, src_col, dst_col):
@@ -62,8 +64,8 @@ def simple(n):
     return n.split("/")[-1].split("$")[-1]
 
 
-SRC263 = "C:/claude/_port26/mc263-src"
-HIER_CACHE = "C:/claude/_port26/hier.pickle"
+SRC263 = REPO + "/../_port26/mc263-src"
+HIER_CACHE = REPO + "/../_port26/hier.pickle"
 
 
 def hierarchy():

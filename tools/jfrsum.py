@@ -1,5 +1,7 @@
 import re,collections,sys
-txt=open("C:/claude/FiguraFork/build/samples.txt",encoding="utf-8",errors="replace").read()
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+txt=open(REPO + "/build/samples.txt",encoding="utf-8",errors="replace").read()
 events=txt.split("jdk.ExecutionSample {")
 selfc=collections.Counter(); incl=collections.Counter(); n=0
 for e in events[1:]:

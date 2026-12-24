@@ -1,6 +1,8 @@
 # usage: ferr.py <FileName> : prints unique errors for that file with symbol/location lines
 import sys
-L=open("C:/claude/FiguraFork/build.log",encoding="utf-8",errors="replace").read().split("\n")
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+L=open(REPO + "/build.log",encoding="utf-8",errors="replace").read().split("\n")
 seen=set(); out=[]
 for i,l in enumerate(L):
     if ": error:" in l and ("\\"+sys.argv[1]+".java") in l:

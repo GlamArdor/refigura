@@ -26,7 +26,7 @@ final class ReloadRaceTest {
 	}
 
 	static void run(ClientGameTestContext ctx, TestLog log) {
-		Path dir = Path.of(System.getProperty("figuratest.reload", "C:/claude/FiguraFork/fullrun/avatars/svc-test"));
+		Path dir = Path.of(System.getProperty("figuratest.reload", "fullrun/avatars/svc-test"));
 		if (!Files.isDirectory(dir)) {
 			log.fail("no avatar folder " + dir);
 			return;

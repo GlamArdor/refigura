@@ -1,6 +1,8 @@
 """Rewrites imports of classes that moved package in 26.3 (unique simple-name match)."""
 import os, re, sys, collections
-SRC = "C:/claude/_port26/mc263-src"
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1].as_posix()
+SRC = REPO + "/../_port26/mc263-src"
 classes = set()
 for d, _, fs in os.walk(SRC):
     for f in fs:
