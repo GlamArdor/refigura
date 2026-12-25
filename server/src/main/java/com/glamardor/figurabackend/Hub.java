@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The websocket side: logged in clients, who listens to whom, ping relay, "avatar changed" events.
@@ -32,6 +33,8 @@ public final class Hub {
         }
     }
 
+    private static final long PING_INTERVAL_SECONDS = 60;
+
     private final Config config;
     private final Auth auth;
     private final Store store;
@@ -47,6 +50,7 @@ public final class Hub {
 
     public void open(WsContext ctx) {
         clients.put(ctx.sessionId(), new Client(ctx));
+        ctx.enableAutomaticPings(PING_INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     public void close(WsContext ctx) {
