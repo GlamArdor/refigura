@@ -1,5 +1,7 @@
 # ReFigura (English)
 
+[![Donate on Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C?logo=boosty&logoColor=white)](https://boosty.to/glam_ardor/donate?utm_source=git&utm_medium=readme&utm_campaign=refigura)
+
 **An unofficial fork of [Figura](https://github.com/FiguraMC/Figura), updated to Minecraft 26.3.** Not affiliated with FiguraMC.
 
 - Avatars and scripts made for Figura 0.1.6 work as they are.
@@ -19,9 +21,15 @@ Credits: ReFigura by Glam_Ardor; Figura by FiguraMC (see CREDITS); ExtraBone by 
 
 [Codeberg](https://codeberg.org/Glam_Ardor/refigura) · [GitHub](https://github.com/GlamArdor/refigura)
 
+## Support
+
+ReFigura is free and noncommercial, and it stays that way. Donations are voluntary and unlock nothing: [donate on Boosty](https://boosty.to/glam_ardor/donate?utm_source=git&utm_medium=readme&utm_campaign=refigura). To support the original Figura, use the donation links on [its page](https://github.com/FiguraMC/Figura).
+
 ---
 
 # ReFigura
+
+[![Поддержать на Boosty](https://img.shields.io/badge/Donate-Boosty-F15F2C?logo=boosty&logoColor=white)](https://boosty.to/glam_ardor/donate?utm_source=git&utm_medium=readme&utm_campaign=refigura)
 
 **Неофициальный форк [Figura](https://github.com/FiguraMC/Figura), обновлённый до Minecraft 26.3.** Не связан с FiguraMC.
 
@@ -60,3 +68,7 @@ ReFigura заменяет Figura: id мода тот же (`figura`), поэто
 ## Лицензии
 
 Код Figura распространяется под PolyForm Noncommercial 1.0.0, ReFigura тоже: бесплатно и некоммерчески. ExtraBone распространяется под CC BY-NC-SA 4.0, FiguraSVC под LGPL-2.1, Figura v5 под MIT.
+
+## Поддержать
+
+ReFigura бесплатная и некоммерческая, такой и останется. Донат добровольный и ничего не открывает: [поддержать на Boosty](https://boosty.to/glam_ardor/donate?utm_source=git&utm_medium=readme&utm_campaign=refigura). Авторов оригинальной Figura можно поддержать по ссылкам на [её странице](https://github.com/FiguraMC/Figura).
