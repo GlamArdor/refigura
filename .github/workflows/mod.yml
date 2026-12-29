@@ -1,0 +1,57 @@
+name: mod
+on:
+  push:
+    paths: &sources
+      - 'src/**'
+      - 'libs/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/mod.yml'
+  pull_request:
+    paths: *sources
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v7
+      - name: download optional mods from modrinth
+        env:
+          PROJECTS: iris sodium immediatelyfast modmenu emotecraft player-animation-library
+        run: |
+          mkdir -p libs/compile
+          for project in $PROJECTS; do
+            curl -fsS --retry 3 -A refigura-build "https://api.modrinth.com/v2/project/$project/version"
+          done | jq -s '[.[][].files[]]' > files.json
+          grep -oP 'contik\("\K[^"]+' build.gradle | sort -u | while read -r name; do
+            read -r url sha512 < <(jq -r --arg name "$name" 'map(select(.filename == $name))[0] // empty | "\(.url) \(.hashes.sha512)"' files.json) || {
+              echo "::error::$name is not on modrinth"
+              exit 1
+            }
+            curl -fsS --retry 3 -A refigura-build -o "libs/compile/$name" "$url"
+            echo "$sha512  libs/compile/$name" | sha512sum -c
+          done
+      - name: setup jdk
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: setup gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: build
+        run: sh gradlew assemble
+      - name: capture build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: refigura
+          path: build/libs/
